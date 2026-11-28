@@ -1026,12 +1026,26 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
 
   const viewportRef = React.useRef(null);
   const dragRef = React.useRef(null);
-  const [view, setView] = React.useState({ x: compact ? 44 : 72, y: compact ? 120 : 150, scale: 1 });
+  const contentRef = React.useRef(null);
+  const [view, setView] = React.useState({ x: 0, y: 0, scale: 1 });
   const [dragging, setDragging] = React.useState(false);
 
-  React.useEffect(() => {
-    setView({ x: compact ? 44 : 72, y: compact ? 120 : 150, scale: 1 });
-  }, [compact, normalizedTree?.id]);
+  // Open with the root and its first level in view: shrink the map until it
+  // fits the canvas (down to a legible minimum) and centre it vertically.
+  // A fixed offset left only the root visible in the narrow Studio panel.
+  const fitView = () => {
+    const viewport = viewportRef.current;
+    const map = contentRef.current?.firstElementChild;
+    if (!viewport || !map) return;
+    const pad = 20;
+    // 0.6 keeps labels legible; a map wider than that runs off the right edge,
+    // which at least shows there is more to pan to.
+    const scale = Math.max(0.6, Math.min(1,
+      (viewport.clientWidth - 2 * pad) / map.offsetWidth,
+      (viewport.clientHeight - 2 * pad) / map.offsetHeight));
+    setView({ scale, x: pad, y: Math.max(pad, (viewport.clientHeight - map.offsetHeight * scale) / 2) });
+  };
+  React.useLayoutEffect(fitView, [compact, normalizedTree?.id]);
 
   React.useEffect(() => {
     const onMove = (e) => {
@@ -1071,9 +1085,7 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
     });
   };
 
-  const resetView = () => {
-    setView({ x: compact ? 44 : 72, y: compact ? 120 : 150, scale: 1 });
-  };
+  const resetView = fitView;
 
   const zoomBy = (factor) => {
     setView(prev => ({
@@ -1135,7 +1147,6 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
             background: '#20252b',
             borderRadius: 8,
             border: '1px solid rgba(255,255,255,0.08)',
-            padding: compact ? 34 : 48,
             cursor: dragging ? 'grabbing' : 'grab',
           }}
         >
@@ -1153,8 +1164,11 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
             <button type="button" onClick={() => zoomBy(1.1)} title="Zoom in"
                     style={{ width: 28, height: 26, borderRadius: 6, background: 'rgba(255,255,255,0.08)' }}>+</button>
           </div>
-          <div style={{
-            minWidth: 900,
+          <div ref={contentRef} style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: 'max-content',
             display: 'inline-flex',
             alignItems: 'center',
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,

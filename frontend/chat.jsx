@@ -10,7 +10,8 @@ const sessionTitle = (session) => {
   const title = (session?.title || '').trim();
   if (title && !/^Chat - /.test(title)) return title;
   const first = (session?.messages || []).find(m => m.role === 'user')?.text || '';
-  const line = first.replace(/\s+/g, ' ').trim();
+  // the question itself, not the passages quoted in front of it
+  const line = (window.folioSplitQuotes(first).body || first).replace(/\s+/g, ' ').trim();
   if (!line) return 'New chat';
   return line.length > 60 ? line.slice(0, 57) + '...' : line;
 };

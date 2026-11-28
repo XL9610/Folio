@@ -89,7 +89,7 @@ const ScopeLabel = ({ count, danger }) => (
 );
 
 // Generate card
-const GenerateCard = ({ kind, title, desc, includedCount, generating, generatingCount = 0, onClick, llmConfigured, onSetupApi }) => {
+const GenerateCard = ({ kind, title, desc, includedCount, generating, generatingCount = 0, onClick, llmConfigured, onSetupApi, compact = false }) => {
   const disabled = includedCount === 0 || generating;
   const needsSetup = llmConfigured === false; // explicitly false (not null=unknown)
   const [showTooltip, setShowTooltip] = React.useState(false);
@@ -111,7 +111,8 @@ const GenerateCard = ({ kind, title, desc, includedCount, generating, generating
 
   return (
     <div
-      className="relative"
+      // compact: the tooltip is positioned against the grid, not this narrow card
+      className={compact ? '' : 'relative'}
       onMouseEnter={() => setShowTooltip(true)}
       onMouseLeave={() => setShowTooltip(false)}
       style={{ zIndex: showTooltip ? 20 : 0 }}
@@ -124,7 +125,7 @@ const GenerateCard = ({ kind, title, desc, includedCount, generating, generating
         aria-label={actionLabel}
         aria-describedby={showTooltip ? tooltipId : undefined}
         title={desc}
-        className="text-left rounded-lg px-3 py-3 transition-all w-full relative"
+        className={`text-left rounded-lg py-3 transition-all w-full relative ${compact ? 'px-0' : 'px-3'}`}
         style={{
           background: showTooltip && !disabled
             ? `color-mix(in srgb, ${kVar} 8%, var(--surface-card))`
@@ -135,14 +136,15 @@ const GenerateCard = ({ kind, title, desc, includedCount, generating, generating
           opacity: disabled && !generating ? 0.55 : 1,
         }}
       >
-        <div className="flex items-start gap-2.5">
+        <div className={compact ? 'flex justify-center' : 'flex items-start gap-2'}>
           <span aria-hidden="true"
-                style={{ display: 'inline-flex', width: 20, height: 20, minWidth: 20, color: kVar }}>
-            <Icon name={kind} size={20} />
+                style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, minWidth: 20, color: kVar }}>
+            {compact && generating ? <InlineSpinner size={14} color={kVar} /> : <Icon name={kind} size={20} />}
           </span>
-          <div style={{ minWidth: 0 }}>
+          {!compact && <div style={{ minWidth: 0, flex: 1 }}>
             <div
               className="serif-display"
+              data-fit
               style={{
                 fontSize: 'calc(14px * var(--folio-font-scale, 1))',
                 fontWeight: 400,
@@ -168,15 +170,16 @@ const GenerateCard = ({ kind, title, desc, includedCount, generating, generating
               {generating && <InlineSpinner size={10} color={kVar} />}
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{statusLabel}</span>
             </div>
-          </div>
+          </div>}
         </div>
       </button>
       {showTooltip && (
         <div
           id={tooltipId}
           role="tooltip"
-          className="sans absolute left-0 right-0 top-full mt-1.5 rounded-md px-3 py-2 transition-all"
+          className={`sans absolute rounded-md px-3 py-2 transition-all ${compact ? 'left-4 right-4' : 'left-0 right-0 top-full mt-1.5'}`}
           style={{
+            ...(compact ? { top: 'calc(100% - 10px)' } : null),
             background: 'var(--surface-popover, var(--surface-card-hover))',
             border: '1px solid var(--border-medium)',
             boxShadow: '0 12px 26px rgba(0, 0, 0, 0.16)',
@@ -186,6 +189,9 @@ const GenerateCard = ({ kind, title, desc, includedCount, generating, generating
             pointerEvents: 'none',
           }}
         >
+          {compact && (
+            <div style={{ color: 'var(--text-primary)', marginBottom: 2 }}>{title} - {statusLabel}</div>
+          )}
           {desc}
         </div>
       )}
@@ -392,6 +398,36 @@ const StudioListView = ({
     if (reviewFilter === 'starred') return reviewItems.filter(i => i.is_starred);
     return reviewItems;
   }, [reviewItems, reviewFilter]);
+  // Icon-only Generate cards once a title no longer fits its card. Going back
+  // to text is retried only when the grid is wider than where it last failed.
+  const gridRef = React.useRef(null);
+  const failedAt = React.useRef(0);
+  const [compact, setCompact] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    // scrollWidth is a whole number and misses a title clipped by under a pixel
+    const clipped = (t) => {
+      const text = document.createRange();
+      text.selectNodeContents(t);
+      return text.getBoundingClientRect().width > t.getBoundingClientRect().width + 0.5;
+    };
+    const check = () => {
+      const w = el.clientWidth;
+      if (compact) {
+        if (w > failedAt.current + 8) setCompact(false);
+      } else if ([...el.querySelectorAll('[data-fit]')].some(clipped)) {
+        failedAt.current = w;
+        setCompact(true);
+      }
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    // the serif face loads late and is wider than its fallback
+    document.fonts?.addEventListener('loadingdone', check);
+    return () => { ro.disconnect(); document.fonts?.removeEventListener('loadingdone', check); };
+  }, [compact]);
   const generateItems = [
     { kind: 'quiz', title: 'A quiz', desc: 'Multiple choice and short answer, with citations' },
     { kind: 'flashcards', title: 'Flashcards', desc: 'Term and definition, grouped by chapter' },
@@ -444,7 +480,7 @@ const StudioListView = ({
             <span className="label" style={{ color: 'var(--text-secondary)' }}>Generate</span>
             <ScopeLabel count={includedCount} danger={includedCount === 0} />
           </div>
-          <div className="px-4 pb-4 grid grid-cols-2 gap-2">
+          <div ref={gridRef} data-compact={compact || undefined} className={`relative px-4 pb-4 grid gap-2 ${compact ? 'grid-cols-4' : 'grid-cols-2'}`}>
             {generateItems.map(g => {
               const pendingCount = generatingCounts[g.kind] || 0;
               return (
@@ -456,6 +492,7 @@ const StudioListView = ({
                   includedCount={includedCount}
                   generating={pendingCount > 0}
                   generatingCount={pendingCount}
+                  compact={compact}
                   onClick={() => onGenerate(g.kind, resolvedGenerationDefaults[g.kind] || {})}
                   llmConfigured={llmConfigured}
                   onSetupApi={() => {
@@ -1058,3 +1095,4 @@ const StudioPanel = ({
 window.FOLIO_STUDIO_GENERATION_DEFAULTS = STUDIO_GENERATION_DEFAULTS;
 window.resolveStudioGenerationDefaults = resolveStudioGenerationDefaults;
 window.StudioPanel = StudioPanel;
+window.StudioListView = StudioListView;

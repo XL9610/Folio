@@ -251,7 +251,27 @@ const PlanTable = ({ plan }) => (
   </div>
 );
 
-const UserMessage = ({ msg }) => (
+// A question's text starts with the passages it quotes, as "> " blocks
+// separated by blank lines. Split them off so they can be shown as cards.
+const splitQuotes = (text) => {
+  const lines = (text || '').split('\n');
+  const quotes = [];
+  let current = [];
+  let i = 0;
+  for (; i < lines.length; i++) {
+    if (lines[i].startsWith('> ')) current.push(lines[i].slice(2));
+    else if (!lines[i].trim()) { if (current.length) quotes.push(current.join('\n')); current = []; }
+    else break;
+  }
+  if (current.length) quotes.push(current.join('\n'));
+  return { quotes, body: lines.slice(i).join('\n') };
+};
+window.folioSplitQuotes = splitQuotes;
+
+const quoteCardStyle = { border: '1px solid var(--border-soft)', borderLeft: '3px solid var(--accent)' };
+const quoteTextStyle = { fontSize: 'calc(14px * var(--folio-font-scale, 1))', lineHeight: 1.4, color: 'var(--text-secondary)', fontStyle: 'italic', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
+
+const UserMessage = ({ msg }) => { const { quotes, body } = splitQuotes(msg.text); return (
   <div className="fade-up flex justify-end">
     <div
       className="ml-auto max-w-[92%] md:max-w-[68%]"
@@ -269,6 +289,11 @@ const UserMessage = ({ msg }) => (
       >
         You asked
       </div>
+      {quotes.map((q, i) => (
+        <div key={i} className="serif-display mb-2 rounded-lg px-3 py-2" style={{ ...quoteCardStyle, ...quoteTextStyle, background: 'var(--surface-main)' }}>
+          {q}
+        </div>
+      ))}
       <div
         className="serif-display"
         style={{
@@ -281,11 +306,11 @@ const UserMessage = ({ msg }) => (
           overflowWrap: 'anywhere',
         }}
       >
-        {msg.text}
+        {body}
       </div>
     </div>
   </div>
-);
+); };
 
 /** Shorten tool names for display. */
 const formatToolName = (name = '') => {
@@ -642,9 +667,11 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
     resizeInput();
   }, [input, resizeInput]);
 
-  // Quote: selecting text in the conversation offers a button that puts it in
-  // the composer as a "> " block, so the next question can refer to it.
-  const [quote, setQuote] = React.useState(null); // { text, x, y }
+  // Quote: selecting text in the conversation offers a button that pins it
+  // above the composer. A question goes out with its quotes in front as "> "
+  // blocks (see splitQuotes), so the saved message text carries them.
+  const [quote, setQuote] = React.useState(null); // the offer: { text, x, y }
+  const [quotes, setQuotes] = React.useState([]); // pinned, sent with the next question
   const offerQuote = () => {
     const sel = window.getSelection();
     const text = sel && !sel.isCollapsed ? sel.toString().trim() : '';
@@ -663,29 +690,26 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
     return () => document.removeEventListener('selectionchange', onChange);
   }, [quote]);
   const insertQuote = () => {
-    const block = quote.text.split('\n').filter(l => l.trim()).map(l => '> ' + l).join('\n');
-    updateInput((input.trim() ? input.trimEnd() + '\n\n' : '') + block + '\n\n');
+    const text = quote.text.split('\n').filter(l => l.trim()).join('\n');
+    setQuotes(prev => (prev.includes(text) ? prev : [...prev, text]));
     window.getSelection()?.removeAllRanges();
     setQuote(null);
-    window.requestAnimationFrame(() => {
-      const el = inputRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    });
+    window.requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const send = (text) => {
-    const t = (text ?? input).trim();
-    if (!t || includedCount === 0 || thinking) return;
+    const question = (text ?? input).trim();
+    if (!question || includedCount === 0 || thinking) return;
     if (llmConfigured === false) {
       onRequireSettings?.();
       return; // keep the draft — don't clear the user's question
     }
+    const quoted = quotes.map(q => q.split('\n').map(l => '> ' + l).join('\n') + '\n\n').join('');
     restoredScrollRef.current = true;
     stickToBottomRef.current = true;
     updateInput('');
-    onSend(t, { allowWebOverride: internetEnabled });
+    setQuotes([]);
+    onSend(quoted + question, { allowWebOverride: internetEnabled });
   };
 
   const disabled = includedCount === 0 || thinking;
@@ -857,6 +881,23 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
               </span>
             </div>
           )}
+          {quotes.map(q => (
+            <div key={q} className="mb-2 flex items-start gap-2 rounded-lg px-3 py-2" style={{ ...quoteCardStyle, background: 'var(--surface-card)' }}>
+              <div className="serif-display flex-1 min-w-0" style={{ ...quoteTextStyle, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                {q}
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuotes(prev => prev.filter(x => x !== q))}
+                className="shrink-0 hover:opacity-70"
+                style={{ color: 'var(--text-muted)', padding: 2 }}
+                aria-label="Remove quote"
+                title="Remove quote"
+              >
+                <Icon name="x" size={12} />
+              </button>
+            </div>
+          ))}
           <div
             className="flex items-end gap-3 py-3"
             style={{

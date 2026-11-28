@@ -91,7 +91,7 @@ test('selecting text in an answer offers Quote, which puts it in the composer', 
       return React.createElement(window.ChatCenter, {
         notebookTitle: 'Quote test', includedCount: 1, totalSources: 1, prompts: [],
         chat: [{ id: 'a1', role: 'assistant', text: 'Leitmotifs recur across the whole cycle.' }],
-        setChat() {}, thinking: false, setThinking() {}, onSend() {},
+        setChat() {}, thinking: false, setThinking() {}, onSend(text) { window.__sent = text; },
         draftInput: draft, setDraftInput: setDraft, enterToSend: true, llmConfigured: true,
       });
     };
@@ -105,8 +105,19 @@ test('selecting text in an answer offers Quote, which puts it in the composer', 
   const answer = root.getByText('Leitmotifs recur across the whole cycle.');
   await answer.selectText();
   await answer.dispatchEvent('mouseup');
-  await root.getByRole('button', { name: 'Quote' }).click();
-  await expect(root.locator('textarea')).toHaveValue('Why?\n\n> Leitmotifs recur across the whole cycle.\n\n');
+  await root.getByRole('button', { name: 'Quote', exact: true }).click();
+  // pinned above the composer as a removable card; the draft is untouched
+  await expect(root.getByRole('button', { name: 'Remove quote' })).toHaveCount(1);
+  await expect(root.locator('textarea')).toHaveValue('Why?');
   await expect(root.locator('textarea')).toBeFocused();
-  await expect(root.getByRole('button', { name: 'Quote' })).toHaveCount(0);
+  await expect(root.getByRole('button', { name: 'Quote', exact: true })).toHaveCount(0);
+
+  // sent in front of the question as a "> " block, then cleared
+  await root.locator('textarea').press('Enter');
+  expect(await page.evaluate(() => window.__sent)).toBe('> Leitmotifs recur across the whole cycle.\n\nWhy?');
+  await expect(root.getByRole('button', { name: 'Remove quote' })).toHaveCount(0);
+
+  // a sent question shows its quote as a card, apart from the question
+  expect(await page.evaluate(() => window.folioSplitQuotes('> one\n> two\n\n> three\n\nWhy?\n> not a quote')))
+    .toEqual({ quotes: ['one\ntwo', 'three'], body: 'Why?\n> not a quote' });
 });
