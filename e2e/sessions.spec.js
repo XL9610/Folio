@@ -107,3 +107,43 @@ test('a short local cache never replaces the saved history', async ({ page }) =>
   await expect(page.locator('#cache-msgs')).toHaveText('one / two / three');
   await expect.poll(() => page.evaluate(() => window.__saved)).toEqual({ id: 's1', texts: ['one', 'two', 'three'] });
 });
+
+test('the split between the Sources and Chats cards drags and persists', async ({ page }) => {
+  const mount = () => page.evaluate(() => {
+    const host = document.createElement('div');
+    host.id = 'split-root';
+    host.style.cssText = 'position:fixed;inset:0;width:300px;height:800px;z-index:9999';
+    document.body.appendChild(host);
+    ReactDOM.createRoot(host).render(React.createElement(window.SourcesSidebar, {
+      sources: [], includedIds: [], notebookTitle: 'Split test',
+      onToggleInclude() {}, onSelectAll() {}, onAdd() {}, onNotebookTitleChange() {},
+      chats: { list: [{ id: 'a', title: 'One chat' }], activeId: 'a', busy: false,
+        onNew() {}, onSwitch() {}, onRename() {}, onDelete() {} },
+    }));
+  });
+  await page.goto('/index.html');
+  await mount();
+  const card = page.locator('#split-root [data-testid="chats-card"]');
+  const handle = page.locator('#split-root [role="separator"]');
+  const before = (await card.boundingBox()).height;
+
+  const h = await handle.boundingBox();
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2, h.y - 150, { steps: 5 });
+  await page.mouse.up();
+  const after = (await card.boundingBox()).height;
+  expect(after).toBeGreaterThan(before + 100);
+
+  // dragging far past the top stops at the cap, leaving the Sources card visible
+  await page.mouse.move(h.x + h.width / 2, h.y - 150);
+  await page.mouse.down();
+  await page.mouse.move(h.x + h.width / 2, 0, { steps: 5 });
+  await page.mouse.up();
+  const capped = (await card.boundingBox()).height;
+  expect(capped).toBeLessThan(800 * 0.75);
+
+  await page.reload();
+  await mount();
+  expect(Math.abs((await card.boundingBox()).height - capped)).toBeLessThan(2);
+});

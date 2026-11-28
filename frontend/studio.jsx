@@ -339,11 +339,7 @@ const ReviewFilterButton = ({ active, children, onClick }) => (
   </button>
 );
 
-const studioSectionStyle = {
-  background: 'color-mix(in srgb, var(--surface-card) 88%, var(--surface-main))',
-  border: '1px solid var(--border-soft)',
-  boxShadow: '0 1px 0 rgba(0, 0, 0, 0.02)',
-};
+const studioSectionStyle = window.folioCardStyle;
 
 const StudioDropdownSection = ({ title, count, defaultOpen = false, children, rightContent = null }) => {
   const [open, setOpen] = React.useState(defaultOpen);

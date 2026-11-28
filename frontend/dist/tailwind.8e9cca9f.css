@@ -1208,9 +1208,6 @@ video {
 .pb-1 {
   padding-bottom: 0.25rem;
 }
-.pb-1\.5 {
-  padding-bottom: 0.375rem;
-}
 .pb-12 {
   padding-bottom: 3rem;
 }
@@ -1407,6 +1404,9 @@ video {
 }
 .opacity-0 {
   opacity: 0;
+}
+.opacity-40 {
+  opacity: 0.4;
 }
 .opacity-60 {
   opacity: 0.6;
@@ -1676,6 +1676,9 @@ html, body { background: #F4F1E8; color: #15171C; font-family: 'Geist', system-u
   color: var(--text-primary);
 }
   .group:hover .group-hover\:opacity-100 {
+  opacity: 1;
+}
+  .group:focus-visible .group-focus-visible\:opacity-100 {
   opacity: 1;
 }
   @media (min-width: 640px) {

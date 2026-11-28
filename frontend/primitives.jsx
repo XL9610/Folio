@@ -101,4 +101,11 @@ const ConfirmDeleteButton = ({ onDelete, className, label = 'Del' }) => {
   );
 };
 
-Object.assign(window, { cx, Button, Card, InlineSpinner, ConfirmDeleteButton });
+// The bounded card both side columns put their sections in.
+const folioCardStyle = {
+  background: 'color-mix(in srgb, var(--surface-card) 88%, var(--surface-main))',
+  border: '1px solid var(--border-soft)',
+  boxShadow: '0 1px 0 rgba(0, 0, 0, 0.02)',
+};
+
+Object.assign(window, { cx, Button, Card, InlineSpinner, ConfirmDeleteButton, folioCardStyle });

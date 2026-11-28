@@ -83,7 +83,7 @@ const SourceItem = ({ source, included, onToggleInclude, onDelete }) => {
         borderTop: '1px solid var(--border-soft)',
       }}
     >
-      <div className="px-5 py-3.5">
+      <div className="px-4 py-3.5">
         {/* Title row: checkbox + title text, delete button absolute on hover */}
         <div className="flex items-start gap-3">
           <div className="pt-0.5 shrink-0">
@@ -172,8 +172,8 @@ const SessionList = ({ list, activeId, busy, onNew, onSwitch, onRename, onDelete
   const small = { fontSize: 'calc(12.5px * var(--folio-font-scale, 1))' };
 
   return (
-    <div style={{ borderTop: '1px solid var(--border-soft)' }}>
-      <div className="px-5 pt-3 pb-1.5 flex items-center justify-between">
+    <div className="h-full flex flex-col" style={{ minHeight: 0 }}>
+      <div className="px-4 py-3 flex items-center justify-between">
         <span className="label" style={{ color: 'var(--text-secondary)' }}>Chats</span>
         <button
           onClick={onNew}
@@ -185,15 +185,15 @@ const SessionList = ({ list, activeId, busy, onNew, onSwitch, onRename, onDelete
           + new chat
         </button>
       </div>
-      <div className="overflow-y-auto scroll-thin pb-1" style={{ maxHeight: '24vh' }}>
+      <div className="flex-1 overflow-y-auto scroll-thin pb-1" style={{ minHeight: 0 }}>
         {list.map(s => {
           const active = s.id === activeId;
           const editing = !s.unsaved && editingId === s.id;
           return (
             <div
               key={s.id || 'new'}
-              className="group px-5 py-1.5 flex items-center gap-2"
-              style={{ background: active ? 'var(--surface-card)' : 'transparent' }}
+              className="group px-4 py-1.5 flex items-center gap-2"
+              style={{ background: active ? 'var(--surface-selected)' : 'transparent' }}
             >
               {editing ? (
                 <input
@@ -239,6 +239,61 @@ const SessionList = ({ list, activeId, busy, onNew, onSwitch, onRename, onDelete
   );
 };
 
+// How the column's height is shared: the Chats card takes `split` of the space
+// under the notebook header, the Sources card the rest.
+const SPLIT_KEY = 'folio.sidebarSplit.v1';
+const SPLIT_DEFAULT = 0.3;
+const clampSplit = (v) => Math.max(0.15, Math.min(0.75, v));
+const loadSplit = () => {
+  try {
+    const v = parseFloat(localStorage.getItem(SPLIT_KEY));
+    return Number.isFinite(v) ? clampSplit(v) : SPLIT_DEFAULT;
+  } catch (e) { return SPLIT_DEFAULT; }
+};
+
+/** Horizontal drag handle between the Sources and Chats cards. */
+const SplitHandle = ({ split, setSplit, areaRef }) => {
+  const onMouseDown = (e) => {
+    e.preventDefault();
+    const rect = areaRef.current.getBoundingClientRect();
+    document.body.style.cursor = 'row-resize';
+    document.body.style.userSelect = 'none';
+    const onMove = (ev) => setSplit(clampSplit((rect.bottom - ev.clientY) / rect.height));
+    const onUp = () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Resize sources and chats"
+      aria-valuenow={Math.round(split * 100)}
+      tabIndex={0}
+      onMouseDown={onMouseDown}
+      onDoubleClick={() => setSplit(SPLIT_DEFAULT)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowUp') setSplit(clampSplit(split + 0.05));
+        if (e.key === 'ArrowDown') setSplit(clampSplit(split - 0.05));
+      }}
+      className="group shrink-0 flex items-center justify-center"
+      style={{ height: 12, cursor: 'row-resize' }}
+      title="Drag to resize - double-click to reset"
+    >
+      <span
+        aria-hidden
+        className="rounded-full opacity-40 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity"
+        style={{ width: 28, height: 3, background: 'var(--text-muted)' }}
+      />
+    </div>
+  );
+};
+
 const SourcesSidebar = ({ sources, loading, error, includedIds, onToggleInclude, onSelectAll, onAdd, onUpload, onDeleteSource, notebookTitle, onNotebookTitleChange, onCollapse, onBack, onOpenSettings, onRetry, sortMode = 'recent', chats }) => {
   const displaySources = React.useMemo(() => sortSourcesForDisplay(sources, sortMode), [sources, sortMode]);
   const readySources = sources.filter(s => s.status === 'ready');
@@ -248,6 +303,11 @@ const SourcesSidebar = ({ sources, loading, error, includedIds, onToggleInclude,
   const someIncluded = !allIncluded && readySources.some(s => includedIds.includes(s.id));
   const [editingTitle, setEditingTitle] = React.useState(false);
   const [draftTitle, setDraftTitle] = React.useState('');
+  const [split, setSplit] = React.useState(loadSplit);
+  const splitArea = React.useRef(null);
+  React.useEffect(() => {
+    try { localStorage.setItem(SPLIT_KEY, String(split)); } catch (e) {}
+  }, [split]);
 
   const handleStartEdit = () => {
     setDraftTitle(notebookTitle || 'Study Companion');
@@ -352,8 +412,10 @@ const SourcesSidebar = ({ sources, loading, error, includedIds, onToggleInclude,
         </div>
       </div>
 
+      <div ref={splitArea} className="flex-1 flex flex-col px-4" style={{ minHeight: 0 }}>
+      <section className="rounded-xl overflow-hidden flex flex-col" style={{ ...window.folioCardStyle, flex: '1 1 0', minHeight: 96 }}>
       {/* Sources in scope label */}
-      <div className="px-5 pb-3 flex items-center justify-between">
+      <div className="px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <Checkbox
             checked={allIncluded}
@@ -368,9 +430,9 @@ const SourcesSidebar = ({ sources, loading, error, includedIds, onToggleInclude,
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto scroll-thin">
+      <div className="flex-1 overflow-y-auto scroll-thin" style={{ minHeight: 0 }}>
         {loading ? (
-          <div className="px-5 py-3 space-y-3">
+          <div className="px-4 py-3 space-y-3">
             {[1,2,3,4].map(i => (
               <div key={i} className="flex items-start gap-3">
                 <div className="shrink-0 mt-0.5 w-[14px] h-[14px] rounded-sm" style={{ background: 'var(--border-soft)', animation: 'skeletonPulse 1.6s ease-in-out infinite' }} />
@@ -384,7 +446,7 @@ const SourcesSidebar = ({ sources, loading, error, includedIds, onToggleInclude,
         ) : (
           <>
             {error && (
-              <div className="px-5 py-3">
+              <div className="px-4 py-3">
                 <div className="p-3 rounded-lg" style={{ background: 'var(--surface-card)', border: '1px solid var(--warn)' }}>
                   <div className="sans" style={{ fontSize: 'calc(11px * var(--folio-font-scale, 1))', color: 'var(--warn)', marginBottom: 6 }}>Failed to load sources</div>
                   <div className="sans" style={{ fontSize: 'calc(10.5px * var(--folio-font-scale, 1))', color: 'var(--text-muted)', lineHeight: 1.4 }}>{error}</div>
@@ -407,7 +469,7 @@ const SourcesSidebar = ({ sources, loading, error, includedIds, onToggleInclude,
             {/* Add ...quiet text link, not a button */}
             <button
               onClick={onAdd}
-              className="serif-display block px-5 py-3 text-left w-full transition-colors"
+              className="serif-display block px-4 py-3 text-left w-full transition-colors"
               style={{ fontSize: 'calc(13.5px * var(--folio-font-scale, 1))', color: 'var(--text-muted)', fontStyle: 'italic', borderTop: '1px solid var(--border-soft)' }}
               onMouseEnter={(e) => e.currentTarget.style.color = 'var(--text-primary)'}
               onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-muted)'}
@@ -418,11 +480,21 @@ const SourcesSidebar = ({ sources, loading, error, includedIds, onToggleInclude,
         )}
       </div>
 
-      {chats && <SessionList {...chats} />}
+      </section>
+      {chats && <SplitHandle split={split} setSplit={setSplit} areaRef={splitArea} />}
+      {chats && (
+        <section
+          className="rounded-xl overflow-hidden"
+          data-testid="chats-card"
+          style={{ ...window.folioCardStyle, flex: `0 1 ${split * 100}%`, minHeight: 84 }}
+        >
+          <SessionList {...chats} />
+        </section>
+      )}
+      </div>
 
       {/* Footer */}
-      <div className="px-5 pt-4 pb-6">
-        <div className="hairline mb-3" />
+      <div className="px-5 pt-3 pb-5">
         <div className="sans" style={{ fontSize: 'calc(10.5px * var(--folio-font-scale, 1))', color: 'var(--text-muted)' }}>
           {loading ? 'Loading...' : `${ready} of ${sources.length} ready`}
         </div>
