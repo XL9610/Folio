@@ -429,10 +429,10 @@ const StudioListView = ({
     return () => { ro.disconnect(); document.fonts?.removeEventListener('loadingdone', check); };
   }, [compact]);
   const generateItems = [
-    { kind: 'quiz', title: 'A quiz', desc: 'Multiple choice and short answer, with citations' },
+    { kind: 'quiz', title: 'Quiz', desc: 'Multiple choice and short answer, with citations' },
     { kind: 'flashcards', title: 'Flashcards', desc: 'Term and definition, grouped by chapter' },
-    { kind: 'mindmap', title: 'A mind map', desc: 'Hierarchical map of key concepts' },
-    { kind: 'summary', title: 'A summary', desc: 'Whole document, a section, or a topic' },
+    { kind: 'mindmap', title: 'Mind map', desc: 'Hierarchical map of key concepts' },
+    { kind: 'summary', title: 'Summary', desc: 'Whole document, a section, or a topic' },
   ];
 
   return (

@@ -127,6 +127,7 @@ Rules:
    - section: the user names or clearly targets a chapter, section, page, slide, or other bounded part.
    - fact: the answer is localized to one or a few relevant passages, even if the question says "in this book".
    Do not use whole_source merely because a document is mentioned. Examples: "How does the protagonist's journey develop the novel's themes?" is whole_source; "Summarize Chapter 3" is section; "Why was the commandment revised?" is fact.
+15. Lines starting with "> " at the top of the query are a passage the user highlighted and quoted, often cut mid-word; the text after them is their question about that passage ("what does this mean", "什么意思", "why?" = explain the quoted passage). Never ask what the passage or the question refers to: plan retrieve_chunks with the passage's key terms.
 
 Return ONLY valid JSON:
 {

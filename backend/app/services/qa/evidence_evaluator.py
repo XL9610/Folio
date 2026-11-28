@@ -151,7 +151,14 @@ class EvidenceEvaluator:
                 reason="Follow-up: grounded in conversation history.",
             )
 
-        semantic_gap = self._exact_signal_gap_check(query, tool_results)
+        # A passage the user quoted ("> " lines in front of the question) comes
+        # from the conversation: it may be the assistant's paraphrase or carry
+        # citation markers ([S1]), so its words are not terms the sources must
+        # contain. Gate on the question alone.
+        question = "\n".join(
+            line for line in (query or "").splitlines() if not line.startswith(">")
+        )
+        semantic_gap = self._exact_signal_gap_check(question, tool_results)
         if semantic_gap is not None:
             logger.info("Evidence guard (exact-term) → %s", semantic_gap.status)
             return semantic_gap

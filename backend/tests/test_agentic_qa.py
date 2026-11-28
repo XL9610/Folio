@@ -1241,6 +1241,39 @@ def test_evaluator_overview_queries_skip_exact_term_gate():
         assert result.status == "proceed", f"{query!r} wrongly blocked: {result.reason}"
 
 
+def test_evaluator_gates_on_the_question_not_the_quoted_passage():
+    """A quoted passage carries words the sources need not contain (a citation
+    marker, the assistant's own phrasing); only the question is gated."""
+    from app.services.retrieval.base import RetrievedChunk
+
+    tr = ToolResults()
+    tr.chunks = [
+        RetrievedChunk(
+            chunk_id="c1",
+            document_id="d1",
+            text="The sonata attracted composers exploring new possibilities in form.",
+            section_path="Chapter 22",
+            title="Sonata",
+            page_start=3,
+            page_end=4,
+        )
+    ]
+
+    def status(query):
+        return EvidenceEvaluator(FakeLLM({})).evaluate(
+            query=query,
+            plan=PlanResult(task="explain"),
+            tool_results=tr,
+            notebook_id="nb1",
+            document_ids=["d1"],
+        ).status
+
+    quote = "> composers [S1] and describe the sonata as a genre th\n\n"
+    assert status(quote + "what does this mean") == "proceed"
+    # the question after the quote is still gated
+    assert status(quote + "How does this relate to BM25?") == "insufficient"
+
+
 def test_evaluator_section_matches_count_as_evidence():
     """Section-match-only structural evidence should not be treated as empty."""
     llm = FakeLLM({})

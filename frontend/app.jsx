@@ -544,7 +544,8 @@ const App = ({ notebookId = 'default', onBack, onReady }) => {
   const [rightWCol, setRightWCol] = useState(() => {
     const saved = readW('folio.rightWCol.v2', -1);
     if (saved > 0) return saved;
-    return Math.max(240, Math.min(340, Math.floor(winW * 0.19)));
+    // 320 is the narrowest column that shows the Generate cards as text
+    return Math.max(320, Math.min(340, Math.floor(winW * 0.19)));
   });
   const [rightWExp, setRightWExp] = useState(() => {
     const saved = readW('folio.rightWExp.v2', -1);

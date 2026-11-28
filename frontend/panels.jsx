@@ -905,35 +905,41 @@ const buildMindmapPrompt = (node, rootLabel, title) => {
   return `Discuss what these sources say about ${term}.${summaryHint}${childHint} Use specific evidence and cite the sources.`;
 };
 
-const MindmapTreeNode = ({ node, depth, expanded, onToggle, onAskNode }) => {
-  const hasChildren = Array.isArray(node.children) && node.children.length > 0;
-  const isOpen = expanded.has(node.id);
-  const bg = depth === 0 ? '#575a76' : depth === 1 ? '#3f4852' : '#2f463f';
-  const border = depth === 0 ? 'rgba(168,172,255,0.35)' : 'rgba(195,210,224,0.10)';
+// One colour per first-level branch, inherited by everything under it. Mid-tone
+// hues that read on both light and dark themes; node fills are mixed with the
+// card surface so text keeps the theme's contrast.
+const MM_COLORS = ['#3b82f6', '#30a46c', '#f59e0b', '#e5484d', '#8e4ec6', '#12a594', '#e93d82'];
 
+const MindmapTreeNode = ({ node, depth, color, isOpen, onToggle, onAskNode }) => {
+  const kids = node.children.length;
+  const root = depth === 0;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2">
       <button
         type="button"
+        data-mm-in
+        data-color={color}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={() => onAskNode && onAskNode(node)}
-        className="sans text-left transition-transform hover:scale-[1.015] focus:outline-none focus:ring-2 focus:ring-white/30"
+        className="mm-node sans text-left focus:outline-none"
         title={node.summary || 'Ask chat about this concept'}
         style={{
-          minWidth: depth === 0 ? 180 : 180,
-          maxWidth: depth >= 2 ? 340 : 300,
-          background: bg,
-          border: `1px solid ${border}`,
-          borderRadius: 7,
-          color: 'var(--text-primary)',
-          padding: depth === 0 ? '14px 18px' : '12px 16px',
-          fontSize: depth === 0 ? 17 : 16,
-          lineHeight: 1.2,
+          '--mm': color,
+          minWidth: 150,
+          maxWidth: depth >= 2 ? 320 : 280,
+          background: root ? 'var(--text-primary)' : `color-mix(in srgb, ${color} ${depth === 1 ? 16 : 8}%, var(--surface-card))`,
+          border: `1px solid ${root ? 'transparent' : `color-mix(in srgb, ${color} 40%, transparent)`}`,
+          ...(root ? {} : { borderLeft: `3px solid ${color}` }),
+          borderRadius: 12,
+          color: root ? 'var(--surface-main)' : 'var(--text-primary)',
+          padding: root ? '14px 18px' : '10px 14px',
+          fontSize: root ? 17 : depth === 1 ? 15 : 14,
+          fontWeight: root ? 600 : depth === 1 ? 500 : 400,
+          lineHeight: 1.25,
           overflowWrap: 'anywhere',
-          boxShadow: '0 1px 0 rgba(255,255,255,0.04), 0 8px 20px rgba(0,0,0,0.18)',
         }}
       >
-        <span style={{ display: 'block', fontWeight: 400 }}>{node.label}</span>
+        <span style={{ display: 'block' }}>{node.label}</span>
         {node.summary && (
           <span
             style={{
@@ -941,66 +947,60 @@ const MindmapTreeNode = ({ node, depth, expanded, onToggle, onAskNode }) => {
               WebkitLineClamp: 2,
               WebkitBoxOrient: 'vertical',
               overflow: 'hidden',
-              marginTop: 6,
-              color: 'rgba(255,255,255,0.72)',
-              fontSize: depth === 0 ? 12 : 11.5,
-              lineHeight: 1.25,
+              marginTop: 5,
+              opacity: 0.7,
+              fontWeight: 400,
+              fontSize: root ? 12 : 11.5,
+              lineHeight: 1.3,
             }}
           >
             {node.summary}
           </span>
         )}
       </button>
-      {hasChildren && (
+      {kids > 0 && (
         <button
           type="button"
+          data-mm-out
           onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); onToggle(node.id); }}
-          className="sans shrink-0 flex items-center justify-center transition-colors"
+          onClick={(e) => { e.stopPropagation(); onToggle(); }}
+          className="sans shrink-0 flex items-center justify-center"
           aria-label={isOpen ? 'Collapse branch' : 'Expand branch'}
-          title={isOpen ? 'Collapse' : 'Expand'}
+          title={isOpen ? 'Collapse' : `Expand ${kids}`}
           style={{
-            width: 24,
-            height: 24,
+            minWidth: 22,
+            height: 22,
+            padding: '0 6px',
             borderRadius: 999,
-            background: '#46515d',
-            color: 'var(--text-primary)',
-            fontSize: 'calc(14px * var(--folio-font-scale, 1))',
+            border: `1.5px solid ${color}`,
+            background: isOpen ? 'var(--surface-card)' : color,
+            color: isOpen ? color : 'var(--surface-main)',
+            fontSize: 11,
+            fontWeight: 600,
             lineHeight: 1,
           }}
         >
-          {isOpen ? '<' : '>'}
+          {isOpen ? '-' : kids}
         </button>
       )}
     </div>
   );
 };
 
-const MindmapBranch = ({ node, depth, expanded, onToggle, onAskNode }) => {
-  const open = expanded.has(node.id);
-  const children = Array.isArray(node.children) ? node.children : [];
+// `path` ("0-2-1") identifies a branch by position: labels, and so ids, repeat.
+const MindmapBranch = ({ node, depth, path, index = 0, color, expanded, onToggle, onAskNode }) => {
+  const open = expanded.has(path);
   return (
-    <div className="flex items-center gap-6">
-      <MindmapTreeNode node={node} depth={depth} expanded={expanded} onToggle={onToggle} onAskNode={onAskNode} />
-      {open && children.length > 0 && (
-        <div
-          className="relative flex flex-col gap-5 py-2 pl-8"
-          style={{ borderLeft: '2px solid rgba(178,190,255,0.55)' }}
-        >
-          {children.map((child) => (
-            <div key={child.id} className="relative">
-              <span
-                aria-hidden
-                style={{
-                  position: 'absolute',
-                  left: -32,
-                  top: '50%',
-                  width: 32,
-                  borderTop: '2px solid rgba(178,190,255,0.55)',
-                }}
-              />
-              <MindmapBranch node={child} depth={depth + 1} expanded={expanded} onToggle={onToggle} onAskNode={onAskNode} />
-            </div>
+    <div data-mm-branch={path} className="mm-in flex items-center" style={{ animationDelay: `${index * 35}ms` }}>
+      <MindmapTreeNode node={node} depth={depth} color={color} isOpen={open}
+                       onToggle={() => onToggle(path)} onAskNode={onAskNode} />
+      {open && node.children.length > 0 && (
+        // the left padding is the room the connector curves are drawn in
+        <div data-mm-kids className="flex flex-col gap-3 py-1" style={{ paddingLeft: 56 }}>
+          {node.children.map((child, i) => (
+            <MindmapBranch key={i} node={child} depth={depth + 1} path={`${path}-${i}`} index={i}
+                           color={depth === 0 ? MM_COLORS[i % MM_COLORS.length] : color}
+                           expanded={expanded} onToggle={onToggle} onAskNode={onAskNode} />
           ))}
         </div>
       )}
@@ -1013,22 +1013,57 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
     () => _normalizeMindmapNode(tree, [], tree?.source_document_ids || [], '0'),
     [tree]
   );
-  const initialExpanded = React.useMemo(() => {
-    const ids = new Set();
-    if (normalizedTree) ids.add(normalizedTree.id);
-    return ids;
-  }, [normalizedTree]);
-  const [expanded, setExpanded] = React.useState(initialExpanded);
+  // Expanded branches by position path; the root ("0") starts open.
+  const [expanded, setExpanded] = React.useState(() => new Set(['0']));
+  const refit = React.useRef(false);
 
   React.useEffect(() => {
-    setExpanded(initialExpanded);
-  }, [initialExpanded]);
+    setExpanded(new Set(['0']));
+  }, [normalizedTree]);
 
   const viewportRef = React.useRef(null);
   const dragRef = React.useRef(null);
   const contentRef = React.useRef(null);
   const [view, setView] = React.useState({ x: 0, y: 0, scale: 1 });
   const [dragging, setDragging] = React.useState(false);
+  const [edges, setEdges] = React.useState([]);
+
+  // Connector curves run from a node's toggle to each visible child. Positions
+  // come from the offset chain, which ignores the canvas zoom and any running
+  // slide-in transform.
+  const measureEdges = () => {
+    const content = contentRef.current;
+    if (!content) return;
+    const at = (el) => {
+      let x = 0, y = 0;
+      for (let n = el; n && n !== content; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+      return { x, y: y + el.offsetHeight / 2, w: el.offsetWidth };
+    };
+    const next = [];
+    content.querySelectorAll('[data-mm-kids]').forEach(kids => {
+      const from = at(kids.previousElementSibling.querySelector('[data-mm-out]'));
+      [...kids.children].forEach(branch => {
+        const node = branch.querySelector('[data-mm-in]');
+        const to = at(node);
+        const x1 = from.x + from.w, mid = (x1 + to.x) / 2;
+        next.push({
+          key: branch.dataset.mmBranch,
+          color: node.dataset.color,
+          d: `M${x1} ${from.y} C${mid} ${from.y} ${mid} ${to.y} ${to.x} ${to.y}`,
+        });
+      });
+    });
+    setEdges(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  };
+  React.useLayoutEffect(measureEdges, [expanded, normalizedTree]);
+  // Late font loads resize the nodes after the first measure.
+  React.useEffect(() => {
+    const map = contentRef.current?.firstElementChild;
+    if (!map) return;
+    const ro = new ResizeObserver(measureEdges);
+    ro.observe(map);
+    return () => ro.disconnect();
+  }, [normalizedTree]);
 
   // Open with the root and its first level in view: shrink the map until it
   // fits the canvas (down to a legible minimum) and centre it vertically.
@@ -1046,6 +1081,10 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
     setView({ scale, x: pad, y: Math.max(pad, (viewport.clientHeight - map.offsetHeight * scale) / 2) });
   };
   React.useLayoutEffect(fitView, [compact, normalizedTree?.id]);
+  // Expand all / collapse all change the map's size wholesale, so fit again.
+  React.useLayoutEffect(() => {
+    if (refit.current) { refit.current = false; fitView(); }
+  }, [expanded]);
 
   React.useEffect(() => {
     const onMove = (e) => {
@@ -1086,6 +1125,22 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
   };
 
   const resetView = fitView;
+
+  // Offer "Expand all" until every branch is open, then "Collapse all".
+  const allPaths = ['0'];
+  const walk = (node, path) => node.children.forEach((child, i) => {
+    if (child.children.length) { allPaths.push(`${path}-${i}`); walk(child, `${path}-${i}`); }
+  });
+  walk(normalizedTree, '0');
+  const allOpen = allPaths.every(p => expanded.has(p));
+  const toggleAll = () => {
+    refit.current = true;
+    setExpanded(new Set(allOpen ? ['0'] : allPaths));
+  };
+  const toolButton = {
+    height: 26, minWidth: 28, padding: '0 9px', borderRadius: 6,
+    background: 'var(--surface-card-hover)', border: '1px solid var(--border-soft)',
+  };
 
   const zoomBy = (factor) => {
     setView(prev => ({
@@ -1144,25 +1199,29 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
             position: 'relative',
             overflow: 'hidden',
             minHeight: compact ? 520 : 650,
-            background: '#20252b',
-            borderRadius: 8,
-            border: '1px solid rgba(255,255,255,0.08)',
+            // a dot grid that pans and zooms with the map
+            backgroundColor: 'var(--surface-card)',
+            backgroundImage: 'radial-gradient(var(--border-medium) 1px, transparent 1px)',
+            backgroundSize: `${24 * view.scale}px ${24 * view.scale}px`,
+            backgroundPosition: `${view.x}px ${view.y}px`,
+            borderRadius: 12,
+            border: '1px solid var(--border-soft)',
             cursor: dragging ? 'grabbing' : 'grab',
           }}
         >
           <div
             className="sans absolute right-3 top-3 z-10 flex items-center gap-1.5"
             onMouseDown={(e) => e.stopPropagation()}
-            style={{ color: '#dfe7ef', fontSize: 'calc(11px * var(--folio-font-scale, 1))' }}
+            style={{ color: 'var(--text-secondary)', fontSize: 'calc(11px * var(--folio-font-scale, 1))' }}
           >
-            <button type="button" onClick={() => zoomBy(0.9)} title="Zoom out"
-                    style={{ width: 28, height: 26, borderRadius: 6, background: 'rgba(255,255,255,0.08)' }}>-</button>
-            <button type="button" onClick={resetView} title="Reset view"
-                    style={{ height: 26, padding: '0 9px', borderRadius: 6, background: 'rgba(255,255,255,0.08)' }}>
+            <button type="button" onClick={toggleAll} style={toolButton}>
+              {allOpen ? 'Collapse all' : 'Expand all'}
+            </button>
+            <button type="button" onClick={() => zoomBy(0.9)} title="Zoom out" style={toolButton}>-</button>
+            <button type="button" onClick={resetView} title="Fit to view" style={toolButton}>
               {Math.round(view.scale * 100)}%
             </button>
-            <button type="button" onClick={() => zoomBy(1.1)} title="Zoom in"
-                    style={{ width: 28, height: 26, borderRadius: 6, background: 'rgba(255,255,255,0.08)' }}>+</button>
+            <button type="button" onClick={() => zoomBy(1.1)} title="Zoom in" style={toolButton}>+</button>
           </div>
           <div ref={contentRef} style={{
             position: 'absolute',
@@ -1175,7 +1234,14 @@ const InteractiveMindmapViewer = ({ tree, title, compact, onBack, onAskNode }) =
             transformOrigin: '0 0',
             transition: dragging ? 'none' : 'transform 80ms ease-out',
           }}>
-            <MindmapBranch node={normalizedTree} depth={0} expanded={expanded} onToggle={toggle} onAskNode={onAskNode} />
+            <MindmapBranch node={normalizedTree} depth={0} path="0" color="var(--text-muted)"
+                           expanded={expanded} onToggle={toggle} onAskNode={onAskNode} />
+            <svg aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
+              {edges.map(e => (
+                <path key={e.key} className="mm-edge" d={e.d} pathLength="1" fill="none"
+                      stroke={e.color} strokeWidth="2" strokeLinecap="round" opacity="0.75" />
+              ))}
+            </svg>
           </div>
         </div>
         <div className="sans mt-3" style={{ fontSize: 'calc(11px * var(--folio-font-scale, 1))', color: 'var(--text-secondary)' }}>

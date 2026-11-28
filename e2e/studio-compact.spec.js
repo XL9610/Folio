@@ -12,20 +12,46 @@ test('Generate cards drop to icons when a title no longer fits, and come back', 
     }));
   });
   const root = page.locator('#studio-root');
-  const card = root.getByRole('button', { name: 'Generate A mind map from 1 selected source' });
+  const card = root.getByRole('button', { name: 'Generate Mind map from 1 selected source' });
   const setWidth = (px) => page.evaluate((w) => { document.getElementById('studio-root').style.width = w + 'px'; }, px);
 
-  await expect(card).toContainText('A mind map');
+  await expect(card).toContainText('Mind map');
   await expect(root.locator('[data-compact]')).toHaveCount(0);
 
   await setWidth(240);
   await expect(root.locator('[data-compact]')).toHaveCount(1);
-  await expect(card).not.toContainText('A mind map');
+  await expect(card).not.toContainText('Mind map');
   // the name is still reachable: hover shows it
   await card.hover();
-  await expect(root.getByRole('tooltip')).toContainText('A mind map');
+  await expect(root.getByRole('tooltip')).toContainText('Mind map');
 
   await setWidth(380);
   await expect(root.locator('[data-compact]')).toHaveCount(0);
-  await expect(card).toContainText('A mind map');
+  await expect(card).toContainText('Mind map');
+});
+
+test('mind map draws a connector to every visible child and expands all', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    const leaf = (label) => ({ label, children: [] });
+    const tree = { label: 'Root', children: [
+      { label: 'Same', children: [leaf('a1'), leaf('a2')] },
+      { label: 'Same', children: [leaf('b1')] }, // repeated label: branches are told apart by position
+      leaf('Leaf'),
+    ] };
+    const host = document.createElement('div');
+    host.id = 'mm-root';
+    host.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:700px;z-index:9999;background:#fff';
+    document.body.appendChild(host);
+    ReactDOM.createRoot(host).render(React.createElement(window.MindmapViewer, { tree, title: 'Root' }));
+  });
+  const root = page.locator('#mm-root');
+  await expect(root.locator('path.mm-edge')).toHaveCount(3);
+  await root.getByRole('button', { name: 'Expand branch' }).first().click();
+  await expect(root.locator('path.mm-edge')).toHaveCount(5);
+  await expect(root.getByText('b1')).toHaveCount(0);
+  await root.getByRole('button', { name: 'Expand all' }).click();
+  await expect(root.locator('path.mm-edge')).toHaveCount(6);
+  await root.getByRole('button', { name: 'Collapse all' }).click();
+  await expect(root.locator('path.mm-edge')).toHaveCount(3);
 });

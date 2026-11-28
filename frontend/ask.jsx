@@ -690,7 +690,8 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
     return () => document.removeEventListener('selectionchange', onChange);
   }, [quote]);
   const insertQuote = () => {
-    const text = quote.text.split('\n').filter(l => l.trim()).join('\n');
+    // citation markers ([S1], [W3]) mean nothing outside the answer they came from
+    const text = quote.text.replace(/\s*\[[SW]\d+\]/g, '').split('\n').filter(l => l.trim()).join('\n');
     setQuotes(prev => (prev.includes(text) ? prev : [...prev, text]));
     window.getSelection()?.removeAllRanges();
     setQuote(null);
