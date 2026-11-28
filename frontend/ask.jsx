@@ -642,6 +642,39 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
     resizeInput();
   }, [input, resizeInput]);
 
+  // Quote: selecting text in the conversation offers a button that puts it in
+  // the composer as a "> " block, so the next question can refer to it.
+  const [quote, setQuote] = React.useState(null); // { text, x, y }
+  const offerQuote = () => {
+    const sel = window.getSelection();
+    const text = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+    if (!text || !scrollRef.current?.contains(sel.anchorNode) || !scrollRef.current.contains(sel.focusNode)) {
+      setQuote(null);
+      return;
+    }
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    setQuote({ text, x: rect.left + rect.width / 2, y: Math.max(8, rect.top - 36) });
+  };
+  React.useEffect(() => {
+    if (!quote) return;
+    // Selecting elsewhere, or clearing the selection, withdraws the offer.
+    const onChange = () => { if (window.getSelection()?.isCollapsed) setQuote(null); };
+    document.addEventListener('selectionchange', onChange);
+    return () => document.removeEventListener('selectionchange', onChange);
+  }, [quote]);
+  const insertQuote = () => {
+    const block = quote.text.split('\n').filter(l => l.trim()).map(l => '> ' + l).join('\n');
+    updateInput((input.trim() ? input.trimEnd() + '\n\n' : '') + block + '\n\n');
+    window.getSelection()?.removeAllRanges();
+    setQuote(null);
+    window.requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  };
+
   const send = (text) => {
     const t = (text ?? input).trim();
     if (!t || includedCount === 0 || thinking) return;
@@ -731,10 +764,13 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
       <div
         ref={scrollRef}
         className="flex-1 overflow-y-auto scroll-thin"
+        onMouseUp={() => window.setTimeout(offerQuote, 0)}
+        onKeyUp={(e) => { if (e.shiftKey) offerQuote(); }}
         onScroll={() => {
           const el = scrollRef.current;
           stickToBottomRef.current = isNearBottom(el);
           scheduleSaveScrollPosition();
+          if (quote) setQuote(null);
         }}
       >
         <div className="px-12">
@@ -769,6 +805,24 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
           )}
         </div>
       </div>
+
+      {quote && (
+        <button
+          type="button"
+          // keep the selection alive until the click lands
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={insertQuote}
+          className="sans fade-in inline-flex items-center gap-1.5"
+          style={{
+            position: 'fixed', left: quote.x, top: quote.y, transform: 'translateX(-50%)', zIndex: 50,
+            fontSize: 'calc(11.5px * var(--folio-font-scale, 1))', padding: '5px 10px',
+            color: 'var(--surface-main)', background: 'var(--accent)',
+            borderRadius: 'var(--radius-button)', boxShadow: '0 4px 14px rgba(0, 0, 0, 0.18)',
+          }}
+        >
+          <Icon name="quote" size={11} /> Quote
+        </button>
+      )}
 
       {/* Composer ...a single line, not a card */}
       <div className="px-12 pt-2 pb-4" style={{ background: 'var(--surface-main)' }}>

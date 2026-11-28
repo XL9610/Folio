@@ -82,3 +82,31 @@ test('a streaming message that starts empty renders its text once tokens arrive'
   });
   await expect(page.locator('#stream-root').getByText('The aura declines.')).toBeVisible();
 });
+
+test('selecting text in an answer offers Quote, which puts it in the composer', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    const Harness = () => {
+      const [draft, setDraft] = React.useState('Why?');
+      return React.createElement(window.ChatCenter, {
+        notebookTitle: 'Quote test', includedCount: 1, totalSources: 1, prompts: [],
+        chat: [{ id: 'a1', role: 'assistant', text: 'Leitmotifs recur across the whole cycle.' }],
+        setChat() {}, thinking: false, setThinking() {}, onSend() {},
+        draftInput: draft, setDraftInput: setDraft, enterToSend: true, llmConfigured: true,
+      });
+    };
+    const host = document.createElement('div');
+    host.id = 'quote-root';
+    host.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff';
+    document.body.appendChild(host);
+    ReactDOM.createRoot(host).render(React.createElement(Harness));
+  });
+  const root = page.locator('#quote-root');
+  const answer = root.getByText('Leitmotifs recur across the whole cycle.');
+  await answer.selectText();
+  await answer.dispatchEvent('mouseup');
+  await root.getByRole('button', { name: 'Quote' }).click();
+  await expect(root.locator('textarea')).toHaveValue('Why?\n\n> Leitmotifs recur across the whole cycle.\n\n');
+  await expect(root.locator('textarea')).toBeFocused();
+  await expect(root.getByRole('button', { name: 'Quote' })).toHaveCount(0);
+});
