@@ -337,3 +337,37 @@ async def test_web_search() -> TestWebSearchResponse:
             provider=provider.name,
             error=str(exc),
         )
+
+
+# ---------------------------------------------------------------------------
+# Feature switches
+# ---------------------------------------------------------------------------
+
+class FeaturesRequest(BaseModel):
+    whole_book_summary: bool
+
+
+# "Whole-book summaries" is one switch over both hierarchy flags: with it on,
+# the first whole-book question about a source reads the full text once to
+# build stored summaries (LLM cost, minutes for a large book) and later
+# overview answers read those. With it off, overview answers sample passages.
+_SUMMARY_FLAGS = (
+    ("HIERARCHICAL_OVERVIEW_ENABLED", "hierarchical_overview_enabled"),
+    ("OVERVIEW_SUMMARY_READER", "overview_summary_reader"),
+)
+
+
+@router.get("/features")
+async def get_features() -> dict:
+    from ..core.config import config as app_config
+    return {"whole_book_summary": all(getattr(app_config, attr) for _, attr in _SUMMARY_FLAGS)}
+
+
+@router.post("/features")
+async def save_features(request: FeaturesRequest) -> dict:
+    """Persist feature switches to .env and apply them to the running app."""
+    from ..core.config import config as app_config
+    for key, attr in _SUMMARY_FLAGS:
+        set_env(key, "true" if request.whole_book_summary else "false")
+        setattr(app_config, attr, request.whole_book_summary)
+    return {"whole_book_summary": request.whole_book_summary}

@@ -121,3 +121,22 @@ def test_save_llm_config_local_needs_no_key(monkeypatch):
 
     assert saved["LLM_API_KEY"] == ""
     assert result["configured"] is True  # local needs no key
+
+
+def test_whole_book_summary_switch_persists_and_applies(monkeypatch):
+    import asyncio
+
+    from app.core.config import config as app_config
+
+    written = {}
+    monkeypatch.setattr(config_router, "set_env", lambda k, v: written.__setitem__(k, v))
+    monkeypatch.setattr(app_config, "hierarchical_overview_enabled", True)
+    monkeypatch.setattr(app_config, "overview_summary_reader", True)
+
+    asyncio.run(config_router.save_features(config_router.FeaturesRequest(whole_book_summary=False)))
+    assert written == {"HIERARCHICAL_OVERVIEW_ENABLED": "false", "OVERVIEW_SUMMARY_READER": "false"}
+    assert not app_config.hierarchical_overview_enabled and not app_config.overview_summary_reader
+    assert asyncio.run(config_router.get_features()) == {"whole_book_summary": False}
+
+    asyncio.run(config_router.save_features(config_router.FeaturesRequest(whole_book_summary=True)))
+    assert asyncio.run(config_router.get_features()) == {"whole_book_summary": True}

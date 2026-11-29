@@ -407,6 +407,30 @@ const SettingsModal = ({
     })();
   }, [open]);
 
+  // Backend feature switches (stored in the backend's .env, not in local settings).
+  const [wholeBookSummary, setWholeBookSummary] = React.useState(null);
+  React.useEffect(() => {
+    if (!open) return;
+    fetch(`${SETTINGS_API_BASE}/api/config/features`)
+      .then(res => res.json())
+      .then(data => setWholeBookSummary(!!data.whole_book_summary))
+      .catch(() => {});
+  }, [open]);
+  const saveWholeBookSummary = async (value) => {
+    const previous = wholeBookSummary;
+    setWholeBookSummary(value);
+    try {
+      const res = await fetch(`${SETTINGS_API_BASE}/api/config/features`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ whole_book_summary: value }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch (e) {
+      setWholeBookSummary(previous);
+    }
+  };
+
   const handleProviderChange = (key) => {
     setProvider(key);
     setApiKey(''); // switching provider must not carry a previously-typed key
@@ -1018,6 +1042,16 @@ const SettingsModal = ({
                 description="Newly indexed sources become part of the active source set."
               />
             </SettingsField>
+            {wholeBookSummary !== null && (
+              <SettingsField>
+                <ToggleControl
+                  checked={wholeBookSummary}
+                  onChange={saveWholeBookSummary}
+                  label="Whole-book summaries"
+                  description="The first whole-book question about a source reads its full text once to build summaries (uses the LLM; minutes for a large book). Off: overview answers sample passages instead."
+                />
+              </SettingsField>
+            )}
             <SettingsField label="Sort sources">
               <SegmentedControl
                 value={settings.sources.sort}

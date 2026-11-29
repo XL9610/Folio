@@ -77,3 +77,29 @@ test('Studio lists generated artifacts and notes in separate sections', async ({
   await expect(notes).toContainText('Why leitmotifs recur');
   await expect(root.getByRole('button', { name: 'Review, 0 items' })).toBeVisible();
 });
+
+test('Settings switches whole-book summaries on the backend', async ({ page }) => {
+  let state = true;
+  const posts = [];
+  await page.route('**/api/config/features', route => {
+    if (route.request().method() === 'POST') {
+      state = route.request().postDataJSON().whole_book_summary;
+      posts.push(state);
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ whole_book_summary: state }) });
+  });
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.id = 'settings-root';
+    document.body.appendChild(host);
+    ReactDOM.createRoot(host).render(React.createElement(window.SettingsModal, { open: true, onClose() {} }));
+  });
+  const root = page.locator('#settings-root');
+  await root.getByRole('button', { name: /^Sources/ }).click();
+  const toggle = root.getByRole('switch', { name: /Whole-book summaries/ });
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(posts).toEqual([false]);
+});
