@@ -55,3 +55,25 @@ test('mind map draws a connector to every visible child and expands all', async 
   await root.getByRole('button', { name: 'Collapse all' }).click();
   await expect(root.locator('path.mm-edge')).toHaveCount(3);
 });
+
+test('Studio lists generated artifacts and notes in separate sections', async ({ page }) => {
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.id = 'lists-root';
+    host.style.cssText = 'position:fixed;left:0;top:0;width:380px;height:800px;z-index:9999;display:flex;flex-direction:column;background:#fff';
+    document.body.appendChild(host);
+    const item = (id, kind, title) => ({ id, kind, title, when: 'today', scopeCount: 1 });
+    ReactDOM.createRoot(host).render(React.createElement(window.StudioListView, {
+      includedCount: 1, reviewItems: [], llmConfigured: true, onGenerate() {}, onOpenSaved() {},
+      savedItems: [item('a', 'summary', 'Opera overview'), item('b', 'note', 'Why leitmotifs recur'), item('c', 'quiz', 'Opera quiz')],
+    }));
+  });
+  const root = page.locator('#lists-root');
+  const generated = root.locator('section', { has: page.getByRole('button', { name: 'Generated, 2 items' }) });
+  const notes = root.locator('section', { has: page.getByRole('button', { name: 'Notes, 1 item' }) });
+  await expect(generated).toContainText('Opera overview');
+  await expect(generated).not.toContainText('Why leitmotifs recur');
+  await expect(notes).toContainText('Why leitmotifs recur');
+  await expect(root.getByRole('button', { name: 'Review, 0 items' })).toBeVisible();
+});

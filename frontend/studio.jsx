@@ -393,6 +393,10 @@ const StudioListView = ({
     () => resolveStudioGenerationDefaults(generationDefaults),
     [generationDefaults]
   );
+  // Chat answers the user saved and margin notes are both 'note' artifacts;
+  // they are listed under Notes, apart from what the Generate cards produce.
+  const generatedItems = savedItems.filter(i => i.kind !== 'note');
+  const noteItems = savedItems.filter(i => i.kind === 'note');
   const filteredReviewItems = React.useMemo(() => {
     if (reviewFilter === 'mistakes') return reviewItems.filter(i => i.is_mistake);
     if (reviewFilter === 'starred') return reviewItems.filter(i => i.is_starred);
@@ -504,18 +508,18 @@ const StudioListView = ({
           </div>
         </section>
 
-        {/* History ...generated artifacts, visually quieter, no card chrome */}
-        <StudioDropdownSection title="History" count={savedItems.length} defaultOpen={true}>
+        {/* Generated: quizzes, flashcards, mind maps, summaries */}
+        <StudioDropdownSection title="Generated" count={generatedItems.length} defaultOpen={true}>
           <div>
-            {savedItems.length === 0 && (
+            {generatedItems.length === 0 && (
               <div
                 className="serif-display px-5 py-5 text-center"
                 style={{ fontSize: 'calc(13px * var(--folio-font-scale, 1))', color: 'var(--text-muted)', fontStyle: 'italic' }}
               >
-                Nothing saved yet. Generate something to fill this drawer.
+                Nothing generated yet. Pick a card above to fill this drawer.
               </div>
             )}
-            {savedItems.map(item => (
+            {generatedItems.map(item => (
               <SavedRow
                 key={item.id}
                 item={item}
@@ -528,8 +532,8 @@ const StudioListView = ({
           </div>
         </StudioDropdownSection>
 
-        {/* Saved - generated cards/questions saved for review */}
-        <StudioDropdownSection title="Saved" count={reviewItems.length} defaultOpen={false}>
+        {/* Review: starred cards and missed quiz questions */}
+        <StudioDropdownSection title="Review" count={reviewItems.length} defaultOpen={false}>
           <div className="px-5 pb-3 flex items-center gap-2">
             <ReviewFilterButton active={reviewFilter === 'all'} onClick={() => setReviewFilter('all')}>All</ReviewFilterButton>
             <ReviewFilterButton active={reviewFilter === 'mistakes'} onClick={() => setReviewFilter('mistakes')}>Mistakes</ReviewFilterButton>
@@ -552,8 +556,9 @@ const StudioListView = ({
           </div>
         </StudioDropdownSection>
 
-        <section className="mx-4 mt-4 rounded-xl px-4 py-4" style={studioSectionStyle}>
-          <div className="label mb-3" style={{ color: 'var(--text-secondary)' }}>Notes</div>
+        {/* Notes: answers saved from the chat, and margin notes */}
+        <StudioDropdownSection title="Notes" count={noteItems.length} defaultOpen={true}>
+          <div className="px-4 py-3">
           {!noteOpen ? (
             <button
               type="button"
@@ -592,7 +597,18 @@ const StudioListView = ({
               </div>
             </div>
           )}
-        </section>
+          </div>
+          {noteItems.map(item => (
+            <SavedRow
+              key={item.id}
+              item={item}
+              justAdded={item.id === justAddedId}
+              isOpen={false}
+              onOpen={() => onOpenSaved(item.id)}
+              onDelete={onDeleteSaved}
+            />
+          ))}
+        </StudioDropdownSection>
       </div>
     </>
   );
@@ -790,7 +806,7 @@ const ReviewItemDetailView = ({ item, onClose, onDelete }) => {
       <div className="studio-header px-7 pt-7 pb-5 flex items-baseline justify-between gap-4">
         <div className="min-w-0">
           <div className="sans" style={{ fontSize: 'calc(10.5px * var(--folio-font-scale, 1))', color: 'var(--text-secondary)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
-            Studio <span style={{ color: 'var(--border-medium)' }}>&gt;</span> Saved <span style={{ color: 'var(--border-medium)' }}>&gt;</span>{' '}
+            Studio <span style={{ color: 'var(--border-medium)' }}>&gt;</span> Review <span style={{ color: 'var(--border-medium)' }}>&gt;</span>{' '}
             <span style={{ color: item.is_mistake ? 'var(--warn)' : 'var(--accent)' }}>{item.is_mistake ? 'Mistake' : ReviewTypeLabel(item)}</span>
           </div>
           <h2 className="serif-display mt-2" style={{ fontSize: 'calc(28px * var(--folio-font-scale, 1))', color: 'var(--text-primary)', lineHeight: 1.15, fontWeight: 500 }}>
@@ -988,7 +1004,7 @@ const StudioDetailView = ({ item, onClose, onDelete, onAskFromMindmap, onQuizEla
             className="sans"
             style={{ fontSize: 'calc(10.5px * var(--folio-font-scale, 1))', color: 'var(--text-secondary)', letterSpacing: '0.14em', textTransform: 'uppercase' }}
           >
-            Studio <span style={{ color: 'var(--border-medium)' }}>&gt;</span> History <span style={{ color: 'var(--border-medium)' }}>&gt;</span>{' '}
+            Studio <span style={{ color: 'var(--border-medium)' }}>&gt;</span> {item.kind === 'note' ? 'Notes' : 'Generated'} <span style={{ color: 'var(--border-medium)' }}>&gt;</span>{' '}
             <span style={{ color: 'var(--accent)' }}>{TypeKind(item.kind)}</span>
           </div>
           <h2
