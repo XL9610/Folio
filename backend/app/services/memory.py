@@ -195,7 +195,9 @@ def prompt_block(notebook_id: str, places: list[tuple[str, str]]) -> str:
     for m in mistakes_in(notebook_id, places):
         lines.append(
             f"- The user answered {m['mistakes']} quiz question(s) wrong in \"{m['section_path']}\" and has not "
-            "corrected them. Where the answer touches what they got wrong, make the misunderstanding clear."
+            "corrected them. Only if the user's question is about the very point a question below tests, "
+            "make the misunderstanding clear in your explanation. If the question is about anything else, "
+            "answer it as usual and do not mention the quiz or these questions at all."
         )
         for q in m["questions"][:MISTAKES_SHOWN]:
             lines.append(

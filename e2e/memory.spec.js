@@ -35,3 +35,33 @@ test('an answer shows its study-record reminder, and a proposed note is stored o
   await expect(root.getByRole('button', { name: 'Remember' })).toHaveCount(0);
   expect(saved).toEqual([{ text: 'The user is a beginner.' }]);
 });
+
+test('a quiz question answered right after a mistake is saved as corrected', async ({ page }) => {
+  await page.goto('/index.html');
+  const answer = async (id, reviewItems, choice) => {
+    await page.evaluate(({ id, reviewItems }) => {
+      window.__saved = [];
+      const host = document.createElement('div');
+      host.id = id;
+      document.body.appendChild(host);
+      ReactDOM.createRoot(host).render(React.createElement(window.QuizPanel, {
+        artifact: { id: 'q1', title: 'Quiz', content_json: { questions: [
+          { prompt: 'Which key is at the root of a min-heap?', choices: ['A. Smallest', 'B. Largest'], answer: 'A. Smallest' },
+        ] } },
+        reviewItems,
+        onSaveReviewItem: (payload) => { window.__saved.push(payload); return Promise.resolve(payload); },
+      }));
+    }, { id, reviewItems });
+    await page.locator('#' + id).getByText(choice).click();
+    await page.locator('#' + id).getByRole('button', { name: /check/i }).click();
+    await page.waitForTimeout(200);
+    const saved = await page.evaluate(() => window.__saved.map(p => [p.is_mistake, p.is_corrected]));
+    await page.evaluate((id) => document.getElementById(id).remove(), id);
+    return saved;
+  };
+  const mistake = [{ artifact_id: 'q1', item_type: 'quiz_question', item_index: 0, is_mistake: true }];
+
+  expect(await answer('quiz-wrong', [], 'Largest')).toEqual([[true, false]]);
+  expect(await answer('quiz-right-after', mistake, 'Smallest')).toEqual([[false, true]]);
+  expect(await answer('quiz-right-first', [], 'Smallest')).toEqual([]); // never wrong: nothing to record
+});
