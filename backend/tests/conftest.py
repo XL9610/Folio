@@ -28,6 +28,7 @@ if os.path.isdir(_bundled_tt_cache):
 # must not flip them. load_dotenv never overrides variables already set.
 os.environ["HIERARCHICAL_OVERVIEW_ENABLED"] = "false"
 os.environ["OVERVIEW_SUMMARY_READER"] = "false"
+os.environ["FIGURE_IMPORT_ENABLED"] = "false"
 
 # Tests must never open the developer's real database: TestClient(app) runs
 # the startup migrations, and those rewrite user data.

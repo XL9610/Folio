@@ -86,7 +86,7 @@ test('Settings switches whole-book summaries on the backend', async ({ page }) =
       state = route.request().postDataJSON().whole_book_summary;
       posts.push(state);
     }
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ whole_book_summary: state }) });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ whole_book_summary: state, figure_import: false }) });
   });
   await page.goto('/index.html');
   await page.evaluate(() => {
@@ -97,6 +97,7 @@ test('Settings switches whole-book summaries on the backend', async ({ page }) =
   });
   const root = page.locator('#settings-root');
   await root.getByRole('button', { name: /^Sources/ }).click();
+  await expect(root.getByRole('switch', { name: /Import figures/ })).toHaveAttribute('aria-checked', 'false');
   const toggle = root.getByRole('switch', { name: /Whole-book summaries/ });
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await toggle.click();

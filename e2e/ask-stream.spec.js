@@ -121,3 +121,44 @@ test('selecting text in an answer offers Quote, which puts it in the composer', 
   expect(await page.evaluate(() => window.folioSplitQuotes('> one\n> two\n\n> three\n\nWhy?\n> not a quote')))
     .toEqual({ quotes: ['one\ntwo', 'three'], body: 'Why?\n> not a quote' });
 });
+
+test('an answer shows the figures it cites, and only those', async ({ page }) => {
+  // a 1x1 PNG served as the figure image
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const asked = [];
+  await page.route('**/api/figures/*/image', route => {
+    asked.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 200, contentType: 'image/png', body: png });
+  });
+  await page.route('**/api/figures/fig-aaa', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ id: 'fig-aaa', page: 283, caption: 'EXAMPLE 11.5 Opening of Agnus Dei I' }),
+  }));
+  await page.goto('/index.html');
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.id = 'fig-root';
+    host.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;overflow:auto';
+    document.body.appendChild(host);
+    const cite = (chunk_id, ref_label, text) => ({ chunk_id, ref_label, text, src: 'Music History', loc: 'p. 283', source_type: 'book' });
+    ReactDOM.createRoot(host).render(React.createElement(window.ChatCenter, {
+      notebookTitle: 'Figures', includedCount: 1, totalSources: 1, prompts: [],
+      chat: [{ id: 'a1', role: 'assistant', text: 'The opening is imitative [S2], as the text says [S1].', citations: [
+        cite('c1', 'S1', 'Palestrina wrote...'),
+        cite('fig-aaa', 'S2', '[Figure on page 283] EXAMPLE 11.5 Opening of Agnus Dei I\nSix staves...'),
+        cite('fig-bbb', 'S3', '[Figure on page 300] A portrait'),
+      ] }],
+      setChat() {}, thinking: false, setThinking() {}, onSend() {},
+      draftInput: '', setDraftInput() {}, llmConfigured: true,
+    }));
+  });
+  const figures = page.locator('#fig-root [data-testid="answer-figures"] figure');
+  await expect(figures).toHaveCount(1);
+  await expect(figures).toContainText('[S2] Music History, p. 283 - EXAMPLE 11.5 Opening of Agnus Dei I');
+  // the image really decodes: the page's img-src policy would block a blob: URL
+  await expect(figures.locator('img')).toBeVisible();
+  await expect.poll(() => figures.locator('img').evaluate(img => img.naturalWidth)).toBe(1);
+  expect(asked).toEqual(['/api/figures/fig-aaa/image']);
+  await figures.locator('img').click();
+  await expect(page.getByRole('dialog', { name: 'Figure' })).toBeVisible();
+});

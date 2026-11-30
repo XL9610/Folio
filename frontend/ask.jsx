@@ -151,6 +151,85 @@ const MarkdownRich = ({ text, citations = [] }) => {
   );
 };
 
+// A textbook figure, loaded through fetch so the request carries the API token
+// (an <img src> pointing at the backend would not), and shown as a data: URL,
+// which the page's img-src policy allows (blob: it does not).
+const FigureImage = ({ id, alt, style, onClick }) => {
+  const [src, setSrc] = React.useState('');
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    let live = true;
+    fetch(`${window.FOLIO_API_BASE}/api/figures/${encodeURIComponent(id)}/image`)
+      .then(res => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+      .then(blob => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      }))
+      .then(url => { if (live) setSrc(url); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [id]);
+  if (failed) return <div className="sans" style={{ fontSize: 12, color: 'var(--text-muted)', padding: 12 }}>Figure unavailable</div>;
+  if (!src) return <div className="shimmer" style={{ height: 120, borderRadius: 8 }} />;
+  return <img src={src} alt={alt} style={style} onClick={onClick} />;
+};
+
+// Figures the answer cites, shown under it. A figure is a citation whose
+// chunk id starts with "fig-"; one that was retrieved but not cited is left out.
+const figureCitations = (text, citations) => (citations || []).filter(c =>
+  String(c.chunk_id || '').startsWith('fig-') && c.ref_label && (text || '').includes(`[${c.ref_label}]`));
+
+// One cited figure: the image, and under it the citation label, where it is
+// from, and the book's own caption when the figure has one.
+const FigureCard = ({ citation: c, onZoom }) => {
+  const [caption, setCaption] = React.useState('');
+  React.useEffect(() => {
+    let live = true;
+    fetch(`${window.FOLIO_API_BASE}/api/figures/${encodeURIComponent(c.chunk_id)}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(info => { if (live && info) setCaption(info.caption || ''); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [c.chunk_id]);
+  return (
+    <figure className="rounded-xl overflow-hidden" style={{ ...window.folioCardStyle, margin: 0, maxWidth: 420 }}>
+      <FigureImage
+        id={c.chunk_id}
+        alt={caption || `Figure, ${c.loc}`}
+        onClick={onZoom}
+        style={{ display: 'block', maxWidth: '100%', maxHeight: 320, margin: '0 auto', background: '#fff', cursor: 'zoom-in' }}
+      />
+      <figcaption className="sans px-3 py-2" style={{ fontSize: 'calc(11.5px * var(--folio-font-scale, 1))', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+        <span style={{ color: 'var(--accent)' }}>[{c.ref_label}]</span> {c.src}, {c.loc}
+        {caption ? ` - ${caption}` : ''}
+      </figcaption>
+    </figure>
+  );
+};
+
+const AnswerFigures = ({ text, citations }) => {
+  const [zoomed, setZoomed] = React.useState(null);
+  const figures = React.useMemo(() => figureCitations(text, citations), [text, citations]);
+  if (figures.length === 0) return null;
+  return (
+    <div className="mt-6 flex flex-wrap gap-4" data-testid="answer-figures">
+      {figures.map(c => <FigureCard key={c.chunk_id} citation={c} onZoom={() => setZoomed(c)} />)}
+      {zoomed && (
+        <div
+          role="dialog"
+          aria-label="Figure"
+          onClick={() => setZoomed(null)}
+          style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32, cursor: 'zoom-out' }}
+        >
+          <FigureImage id={zoomed.chunk_id} alt="" style={{ maxWidth: '100%', maxHeight: '100%', background: '#fff', borderRadius: 8 }} />
+        </div>
+      )}
+    </div>
+  );
+};
+
 const Citations = ({ citations }) => {
   const [expanded, setExpanded] = React.useState(false);
   const count = citations.length;
@@ -423,6 +502,7 @@ const AssistantMessage = ({ msg, onFollowUp, onSaveMessage, onRegenerate, onDele
       )}
       <ReasoningSteps steps={msg._steps} live={msg._streaming} />
       <MarkdownRich text={msg.text} citations={msg.citations} />
+      <AnswerFigures text={msg.text} citations={msg.citations} />
 
       {msg.plan && <PlanTable plan={msg.plan} />}
 

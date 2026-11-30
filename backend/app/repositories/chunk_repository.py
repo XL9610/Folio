@@ -23,12 +23,13 @@ def insert_chunks(document_id: str, chunks: list[dict[str, Any]]) -> int:
       - metadata_json (optional)
       - context_prefix (optional)
       - context_mode (optional)
+      - id (optional; generated when absent)
     """
     conn = get_connection()
     count = 0
     try:
         for c in chunks:
-            chunk_id = str(uuid.uuid4())
+            chunk_id = c.get("id") or str(uuid.uuid4())
             content_hash = hashlib.sha256(c["text"].encode("utf-8")).hexdigest()
             conn.execute(
                 """INSERT INTO chunks

@@ -44,6 +44,18 @@ Do not say "I would need a passage that..." or "the user should provide the full
 Use natural Markdown. Do not follow a fixed template."""
 
 
+# Appended when figures are among the passages and their images are attached.
+MAX_FIGURE_IMAGES = 3
+FIGURE_BLOCK = """
+
+Some passages begin with "[Figure on page N]": each is a figure from the book,
+with a written description. The images of those figures are attached after
+the material. Read details from the image itself; the written description may
+contain reading errors. Cite a figure with its [S#] label like any passage.
+The app shows a cited figure to the user next to your answer, so refer to it
+("as the figure shows") instead of describing everything in it."""
+
+
 # Whole-source overview grounding constraints (Phase 3.1). Appended to the
 # same system prompt only when the planner sets retrieval_scope to
 # "whole_source": the model still emits internal [S#] markers, and the
@@ -158,23 +170,60 @@ class AgentAnswerGenerator:
                     if config.overview_summary_reader and tool_results.summary_context
                     else OVERVIEW_GROUNDING_BLOCK
                 )
-            messages = [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ]
-            if on_token and hasattr(self._llm, "stream_chat"):
-                parts = []
-                for delta in self._llm.stream_chat(messages=messages, max_tokens=1536):
-                    parts.append(delta)
-                    on_token(delta)
-                answer = "".join(parts)
-            else:
-                answer = self._llm.complete_chat(messages=messages, max_tokens=1536)
+            images = self._figure_images(tool_results)
+            if images:
+                system_prompt += FIGURE_BLOCK
+
+            def run(user_content) -> str:
+                messages = [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_content},
+                ]
+                if on_token and hasattr(self._llm, "stream_chat"):
+                    parts = []
+                    for delta in self._llm.stream_chat(messages=messages, max_tokens=1536):
+                        parts.append(delta)
+                        on_token(delta)
+                    return "".join(parts)
+                return self._llm.complete_chat(messages=messages, max_tokens=1536)
+
+            answer = ""
+            if images:
+                try:
+                    answer = run([{"type": "text", "text": user_prompt}, *images])
+                except Exception as exc:  # noqa: BLE001
+                    # A model or endpoint that rejects image input still gets
+                    # the figures' written descriptions.
+                    logger.warning("Answering with figure images failed, retrying with text only: %s", exc)
+            if not answer:
+                answer = run(user_prompt)
         except Exception as exc:
             logger.error("Answer generation LLM call failed: %s", exc)
             raise RuntimeError(f"Answer generation failed: {exc}") from exc
 
         return answer, tool_results.chunk_citations
+
+    def _figure_images(self, tool_results: ToolResults) -> list[dict]:
+        """Image parts for the figures among the passages shown to the model,
+        each preceded by a line naming its [S#] label."""
+        if not getattr(self._llm, "supports_images", False):
+            return []
+        from ..figures.service import is_figure_id, read_image
+        from ..llm.client import image_part
+
+        labels = {c.get("chunk_id", ""): c.get("ref_label", "") for c in tool_results.chunk_citations}
+        parts: list[dict] = []
+        for i, chunk in enumerate(tool_results.chunks[:10]):
+            if not is_figure_id(chunk.chunk_id):
+                continue
+            image = read_image(chunk.chunk_id)
+            if image is None:
+                continue
+            label = labels.get(chunk.chunk_id) or f"S{i + 1}"
+            parts += [{"type": "text", "text": f"Image of the figure cited as [{label}]:"}, image_part(image)]
+            if len(parts) >= 2 * MAX_FIGURE_IMAGES:
+                break
+        return parts
 
     # ------------------------------------------------------------------
     # Preference builder

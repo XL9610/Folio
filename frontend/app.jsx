@@ -144,6 +144,7 @@ const mapDocumentToSource = (doc) => {
       : doc.status,
     pages: doc.page_count || 0,
     chunks: doc.chunk_count || 0,
+    figures: doc.figures || null,
     status: (doc.status === 'completed' || doc.status === 'already_ingested' || doc.status === 'indexed_partial' || doc.status === 'fts_only') ? 'ready'
       : (doc.status === 'failed') ? 'failed'
       : 'processing',
@@ -352,6 +353,21 @@ const App = ({ notebookId = 'default', onBack, onReady }) => {
   };
 
   useEffect(() => { refreshSources(); }, [notebookId]);
+
+  // While a source's figures are still being described in the background,
+  // keep its figure count current (only that field: a full refresh would
+  // flash the loading state).
+  useEffect(() => {
+    if (!sources.some(s => s.figures && s.figures.pending > 0)) return;
+    const id = setTimeout(async () => {
+      try {
+        const docs = await window.FOLIO_API.listDocuments(notebookId);
+        const byId = Object.fromEntries(docs.map(d => [d.document_id, d.figures || null]));
+        setSources(prev => prev.map(s => (s.id in byId ? { ...s, figures: byId[s.id] } : s)));
+      } catch (e) {}
+    }, 5000);
+    return () => clearTimeout(id);
+  }, [sources, notebookId]);
 
   // Latest refreshSources, so the background-job poller never captures a stale
   // closure after notebook changes.

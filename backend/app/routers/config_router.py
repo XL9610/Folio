@@ -344,7 +344,8 @@ async def test_web_search() -> TestWebSearchResponse:
 # ---------------------------------------------------------------------------
 
 class FeaturesRequest(BaseModel):
-    whole_book_summary: bool
+    whole_book_summary: bool | None = None
+    figure_import: bool | None = None
 
 
 # "Whole-book summaries" is one switch over both hierarchy flags: with it on,
@@ -357,17 +358,28 @@ _SUMMARY_FLAGS = (
 )
 
 
+def _features() -> dict:
+    from ..core.config import config as app_config
+    return {
+        "whole_book_summary": all(getattr(app_config, attr) for _, attr in _SUMMARY_FLAGS),
+        "figure_import": app_config.figure_import_enabled,
+    }
+
+
 @router.get("/features")
 async def get_features() -> dict:
-    from ..core.config import config as app_config
-    return {"whole_book_summary": all(getattr(app_config, attr) for _, attr in _SUMMARY_FLAGS)}
+    return _features()
 
 
 @router.post("/features")
 async def save_features(request: FeaturesRequest) -> dict:
     """Persist feature switches to .env and apply them to the running app."""
     from ..core.config import config as app_config
-    for key, attr in _SUMMARY_FLAGS:
-        set_env(key, "true" if request.whole_book_summary else "false")
-        setattr(app_config, attr, request.whole_book_summary)
-    return {"whole_book_summary": request.whole_book_summary}
+    if request.whole_book_summary is not None:
+        for key, attr in _SUMMARY_FLAGS:
+            set_env(key, "true" if request.whole_book_summary else "false")
+            setattr(app_config, attr, request.whole_book_summary)
+    if request.figure_import is not None:
+        set_env("FIGURE_IMPORT_ENABLED", "true" if request.figure_import else "false")
+        app_config.figure_import_enabled = request.figure_import
+    return _features()

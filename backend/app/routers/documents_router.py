@@ -63,6 +63,7 @@ def _run_ingestion_job(
             document_id=result.document_id,
             warnings_json=json.dumps(result.warnings, ensure_ascii=False),
         )
+        _import_figures(source, tmp_path, result.document_id)
     except Exception as exc:
         logger.error("Ingestion job %s failed: %s", job_id, exc, exc_info=True)
         update_job(job_id, status="failed", stage="failed", error_message=str(exc))
@@ -71,6 +72,23 @@ def _run_ingestion_job(
             os.unlink(tmp_path)
         except OSError:
             pass
+
+
+def _import_figures(source: SourceInput, tmp_path: str, document_id: str) -> None:
+    """Pull the figures out of a PDF while the upload still exists, then have
+    them described in the background. Runs after the text import is reported
+    complete, so the book is usable meanwhile. Re-adding a book that was
+    imported without figures (a duplicate) adds just its figures."""
+    if not config.figure_import_enabled or source.source_type != "pdf" or not document_id:
+        return
+    from ..services.figures import service as figures
+    try:
+        if not figures.has_figures(document_id):
+            count = figures.extract_and_store(tmp_path, source.notebook_id, document_id)
+            logger.info("Extracted %d figure(s) from %s", count, source.filename)
+        figures.start_describing(document_id)
+    except Exception as exc:  # noqa: BLE001 — figures never fail a finished import
+        logger.error("Figure import failed for %s: %s", document_id, exc, exc_info=True)
 
 
 @router.post("/ingest")
@@ -189,6 +207,8 @@ async def list_documents_endpoint(
         notebook_id = nb["id"]
 
     docs = list_documents(notebook_id)
+    from ..services.figures.service import counts_by_document
+    figure_counts = counts_by_document(notebook_id)
     return [
         {
             "document_id": d["id"],
@@ -200,6 +220,7 @@ async def list_documents_endpoint(
             "status": d["status"],
             "dense_indexed": d["status"] == "completed",
             "created_at": d["created_at"],
+            "figures": figure_counts.get(d["id"]),
             **document_structure_fields(d),
         }
         for d in docs

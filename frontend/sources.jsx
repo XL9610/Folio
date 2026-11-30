@@ -69,7 +69,11 @@ const sortSourcesForDisplay = (sources, sortMode = 'recent') => {
 };
 
 const SourceItem = ({ source, included, onToggleInclude, onDelete }) => {
-  const { title, authors, edition, pages, chunks, status, progress, progressLabel, originalFilename } = source;
+  const { title, authors, edition, pages, chunks, status, progress, progressLabel, originalFilename, figures } = source;
+  // "figures 120/450" while they are being described, "312 figures" after.
+  const figureLabel = !figures || !figures.total ? ''
+    : figures.pending > 0 ? `figures ${figures.total - figures.pending}/${figures.total}`
+    : figures.done > 0 ? `${figures.done} ${figures.done === 1 ? 'figure' : 'figures'}` : '';
   const isProcessing = status === 'processing';
   const isReady = status === 'ready';
   // EPUB / text sources have no physical pages — show chunk count instead
@@ -124,6 +128,12 @@ const SourceItem = ({ source, included, onToggleInclude, onDelete }) => {
               <span style={{ textTransform: 'uppercase', letterSpacing: '0.14em' }}>{edition}</span>
               <span style={{ color: 'var(--border-medium)' }}>-</span>
               <span>{hasPages ? `${pages.toLocaleString()} pp` : `${(chunks || 0).toLocaleString()} chunks`}</span>
+              {figureLabel && (
+                <>
+                  <span style={{ color: 'var(--border-medium)' }}>-</span>
+                  <span data-testid="figure-count">{figureLabel}</span>
+                </>
+              )}
               {status === 'failed' && (
                   <button
                       onClick={(e) => { e.stopPropagation(); onDelete?.(source.id); }}

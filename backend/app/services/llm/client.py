@@ -7,6 +7,7 @@ without pretending they are OpenAI-compatible endpoints.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from dataclasses import dataclass
@@ -52,6 +53,12 @@ def _extract_json_object(raw: str) -> dict:
         if isinstance(data, dict):
             return data
     raise ValueError("LLM did not return a valid JSON object.")
+
+
+def image_part(image: bytes, mime: str = "image/jpeg") -> dict:
+    """A chat-completions content part carrying an image inline."""
+    data = base64.b64encode(image).decode("ascii")
+    return {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}}
 
 
 class OpenAICompatibleClient:
@@ -146,6 +153,28 @@ class OpenAICompatibleClient:
                     yield chunk.choices[0].delta.content
         except Exception as exc:
             raise RuntimeError(f"LLM API call failed: {exc}") from exc
+
+    # Chat messages may carry image parts (see image_part); the model decides
+    # whether it can read them.
+    supports_images = True
+
+    def describe_image(self, prompt: str, image: bytes, max_tokens: int = 400) -> str:
+        """One image, one instruction, plain-text reply."""
+        extra: dict[str, Any] = {}
+        if "deepseek" in (self._config.base_url or "").lower():
+            # DeepSeek reasons by default; for reading an image that only adds
+            # latency and cost, and the reasoning can use up the whole reply.
+            extra["extra_body"] = {"thinking": {"type": "disabled"}}
+        try:
+            response = self._client.chat.completions.create(
+                model=self._config.model,
+                messages=[{"role": "user", "content": [{"type": "text", "text": prompt}, image_part(image)]}],
+                max_tokens=max_tokens,
+                **extra,
+            )
+        except Exception as exc:
+            raise RuntimeError(f"LLM API call failed: {exc}") from exc
+        return response.choices[0].message.content or ""
 
     def complete_json(
         self,

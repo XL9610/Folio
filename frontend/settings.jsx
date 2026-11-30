@@ -408,26 +408,27 @@ const SettingsModal = ({
   }, [open]);
 
   // Backend feature switches (stored in the backend's .env, not in local settings).
-  const [wholeBookSummary, setWholeBookSummary] = React.useState(null);
+  const [features, setFeatures] = React.useState(null);
   React.useEffect(() => {
     if (!open) return;
     fetch(`${SETTINGS_API_BASE}/api/config/features`)
       .then(res => res.json())
-      .then(data => setWholeBookSummary(!!data.whole_book_summary))
+      .then(setFeatures)
       .catch(() => {});
   }, [open]);
-  const saveWholeBookSummary = async (value) => {
-    const previous = wholeBookSummary;
-    setWholeBookSummary(value);
+  const saveFeature = async (key, value) => {
+    const previous = features;
+    setFeatures({ ...features, [key]: value });
     try {
       const res = await fetch(`${SETTINGS_API_BASE}/api/config/features`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ whole_book_summary: value }),
+        body: JSON.stringify({ [key]: value }),
       });
       if (!res.ok) throw new Error(String(res.status));
+      setFeatures(await res.json());
     } catch (e) {
-      setWholeBookSummary(previous);
+      setFeatures(previous);
     }
   };
 
@@ -1042,15 +1043,25 @@ const SettingsModal = ({
                 description="Newly indexed sources become part of the active source set."
               />
             </SettingsField>
-            {wholeBookSummary !== null && (
-              <SettingsField>
-                <ToggleControl
-                  checked={wholeBookSummary}
-                  onChange={saveWholeBookSummary}
-                  label="Whole-book summaries"
-                  description="The first whole-book question about a source reads its full text once to build summaries (uses the LLM; minutes for a large book). Off: overview answers sample passages instead."
-                />
-              </SettingsField>
+            {features && (
+              <>
+                <SettingsField>
+                  <ToggleControl
+                    checked={!!features.whole_book_summary}
+                    onChange={(value) => saveFeature('whole_book_summary', value)}
+                    label="Whole-book summaries"
+                    description="The first whole-book question about a source reads its full text once to build summaries (uses the LLM; minutes for a large book). Off: overview answers sample passages instead."
+                  />
+                </SettingsField>
+                <SettingsField>
+                  <ToggleControl
+                    checked={!!features.figure_import}
+                    onChange={(value) => saveFeature('figure_import', value)}
+                    label="Import figures"
+                    description="When a PDF is added, its figures are extracted and described by the LLM in the background (needs a model that reads images), so questions can find them and answers can show them. Add a book again to give an existing source its figures."
+                  />
+                </SettingsField>
+              </>
             )}
             <SettingsField label="Sort sources">
               <SegmentedControl

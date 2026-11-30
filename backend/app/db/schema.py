@@ -34,6 +34,7 @@ def create_tables(conn: sqlite3.Connection) -> None:
     _create_document_extractions(conn)
     _create_saved_conversations(conn)
     _create_document_summary_nodes(conn)
+    _create_figures(conn)
     _create_indexes(conn)
     _set_version(conn)
     run_migrations(conn)
@@ -245,6 +246,29 @@ def _create_review_items(conn: sqlite3.Connection) -> None:
             UNIQUE(notebook_id, artifact_id, item_type, item_index)
         )
     """)
+
+
+def _create_figures(conn: sqlite3.Connection) -> None:
+    # A figure's id ("fig-...") is also the id of its row in `chunks` once it
+    # has been described, so a citation's chunk_id alone identifies a figure.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS figures (
+            id          TEXT PRIMARY KEY,
+            notebook_id TEXT NOT NULL,
+            document_id TEXT NOT NULL,
+            page        INTEGER NOT NULL,
+            caption     TEXT NOT NULL DEFAULT '',
+            file_path   TEXT NOT NULL,
+            width       INTEGER NOT NULL DEFAULT 0,
+            height      INTEGER NOT NULL DEFAULT 0,
+            status      TEXT NOT NULL DEFAULT 'pending',
+            description TEXT NOT NULL DEFAULT '',
+            created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_figures_document ON figures(document_id, status)"
+    )
 
 
 def _create_saved_conversations(conn: sqlite3.Connection) -> None:

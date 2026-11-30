@@ -20,6 +20,7 @@ from .routers import (
     notebooks_router,
     pdf_router,
     review_items_router,
+    figures_router,
     search_router,
 )
 
@@ -40,6 +41,14 @@ async def lifespan(app: FastAPI):
             logger.info("Marked %d interrupted ingestion job(s) as failed", recovered)
     except Exception as exc:
         logger.warning("Failed to recover interrupted ingestion jobs: %s", exc)
+
+    # Figures: remove images of deleted documents; continue describing any
+    # that a previous run left unfinished.
+    try:
+        from .services.figures.service import resume_all
+        resume_all()
+    except Exception as exc:
+        logger.warning("Failed to resume figure processing: %s", exc)
 
     # Log component health on startup
     try:
@@ -126,6 +135,7 @@ app.include_router(config_router.router)
 app.include_router(conversations_router.router)
 app.include_router(notebooks_router.router)
 app.include_router(review_items_router.router)
+app.include_router(figures_router.router)
 app.include_router(jobs_router.router)
 
 

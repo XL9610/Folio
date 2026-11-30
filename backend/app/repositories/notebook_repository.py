@@ -191,6 +191,7 @@ def delete_notebook(notebook_id: str) -> bool:
         conn.execute("DELETE FROM saved_artifacts WHERE notebook_id = ?", (notebook_id,))
         conn.execute("DELETE FROM saved_conversations WHERE notebook_id = ?", (notebook_id,))
         conn.execute("DELETE FROM ingestion_jobs WHERE notebook_id = ?", (notebook_id,))
+        conn.execute("DELETE FROM figures WHERE notebook_id = ?", (notebook_id,))
 
         # Document-scoped children, then the documents, then the notebook itself.
         for doc_id in (

@@ -127,6 +127,14 @@ class AppConfig:
         default_factory=lambda: os.getenv("OVERVIEW_SUMMARY_READER", "false").lower() == "true"
     )
 
+    # -- Textbook figures ---------------------------------------------------
+    # Import extracts each figure, has the vision model describe it, and
+    # indexes the description; answers can then show the figure. Off by
+    # default: it costs LLM calls and needs a model that accepts images.
+    figure_import_enabled: bool = field(
+        default_factory=lambda: os.getenv("FIGURE_IMPORT_ENABLED", "false").lower() == "true"
+    )
+
     # -- Corrective retry (agentic round 2) ---------------------------------
     # When the exact-term guard rejects round 1 as off-topic, retry once with
     # the user's literal question, keyword-only, before refusing. Zero extra

@@ -136,7 +136,14 @@ def test_whole_book_summary_switch_persists_and_applies(monkeypatch):
     asyncio.run(config_router.save_features(config_router.FeaturesRequest(whole_book_summary=False)))
     assert written == {"HIERARCHICAL_OVERVIEW_ENABLED": "false", "OVERVIEW_SUMMARY_READER": "false"}
     assert not app_config.hierarchical_overview_enabled and not app_config.overview_summary_reader
-    assert asyncio.run(config_router.get_features()) == {"whole_book_summary": False}
+    assert asyncio.run(config_router.get_features())["whole_book_summary"] is False
 
     asyncio.run(config_router.save_features(config_router.FeaturesRequest(whole_book_summary=True)))
-    assert asyncio.run(config_router.get_features()) == {"whole_book_summary": True}
+    assert asyncio.run(config_router.get_features())["whole_book_summary"] is True
+
+    # switches are independent: setting one leaves the other alone
+    monkeypatch.setattr(app_config, "figure_import_enabled", False)
+    written.clear()
+    out = asyncio.run(config_router.save_features(config_router.FeaturesRequest(figure_import=True)))
+    assert written == {"FIGURE_IMPORT_ENABLED": "true"}
+    assert out == {"whole_book_summary": True, "figure_import": True}
