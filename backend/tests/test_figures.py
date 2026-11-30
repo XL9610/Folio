@@ -183,3 +183,22 @@ def test_a_source_without_figures_says_why(figure_pdf, tmp_path, monkeypatch):
     assert note_after_import("pdf", scan_path) == "scanned PDF"
     assert note_after_import("pdf", plain_path) == "none found"
     assert note_after_import("pdf", figure_pdf) == ""
+
+
+def test_figures_survive_the_steps_that_merge_similar_chunks():
+    """A figure borrows its section, title and page from the text around it.
+    Neither "same title and pages" nor "one chunk per section" may fold it
+    into that text or into the other figures of the section."""
+    from app.services.retrieval.base import RetrievedChunk
+    from app.services.retrieval.reranker import rerank_results
+    from app.services.retrieval.retriever import HybridRetriever
+
+    def chunk(chunk_id, score):
+        return RetrievedChunk(chunk_id=chunk_id, document_id="d1", text=chunk_id, title="9.3 Heaps",
+                              section_path="Chapter 9 > 9.3 Heaps", page_start=389, page_end=389, rrf_score=score)
+
+    found = [chunk("text-a", 0.9), chunk("fig-1", 0.8), chunk("fig-2", 0.7), chunk("text-b", 0.6)]
+    deduped = HybridRetriever._dedupe_results(found)
+    assert [c.chunk_id for c in deduped] == ["text-a", "fig-1", "fig-2"]   # text-b repeats text-a
+    kept = rerank_results(found, diversify_by_section=True)
+    assert [c.chunk_id for c in kept] == ["text-a", "fig-1", "fig-2"]

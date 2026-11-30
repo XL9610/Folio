@@ -19,11 +19,11 @@ from typing import Any
 from ...core.config import config
 from ...db.session import get_connection
 from ...repositories import chunk_repository, document_repository
+from ..retrieval.base import FIGURE_ID_PREFIX, is_figure_chunk
 from .extract import extract_figures
 
 logger = logging.getLogger(__name__)
 
-FIGURE_ID_PREFIX = "fig-"
 DESCRIBE_WORKERS = 4
 INDEX_BATCH = 16
 
@@ -51,8 +51,7 @@ _running: set[str] = set()
 _running_lock = threading.Lock()
 
 
-def is_figure_id(chunk_id: str) -> bool:
-    return (chunk_id or "").startswith(FIGURE_ID_PREFIX)
+is_figure_id = is_figure_chunk
 
 
 def _root() -> Path:

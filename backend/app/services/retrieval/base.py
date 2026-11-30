@@ -5,6 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
+# A figure's chunk carries the figure's own id ("fig-..."). It borrows the
+# title, section and page of the text around it, so anything that treats
+# "same section" or "same title and pages" as "same content" must leave
+# figures alone: each figure is its own unit.
+FIGURE_ID_PREFIX = "fig-"
+
+
+def is_figure_chunk(chunk_id: str) -> bool:
+    return (chunk_id or "").startswith(FIGURE_ID_PREFIX)
+
+
 @dataclass
 class RetrievedChunk:
     """A single retrieved chunk from any search backend."""

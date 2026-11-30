@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from ...repositories import chunk_repository
 from ..embedding.base import Embedder
 from ..index.base import DenseIndexStore
-from .base import RetrievedChunk
+from .base import RetrievedChunk, is_figure_chunk
 from .keyword_backend import KeywordBackend, get_keyword_backend
 from .retrieval_profile import RetrievalProfile, load_profile
 from .search_options import SearchOptions
@@ -398,7 +398,11 @@ class HybridRetriever:
         seen: dict[tuple, RetrievedChunk] = {}
         for r in results:
             key_parts = [r.document_id, r.title, r.page_start, r.page_end]
-            if r.page_start <= 0 and r.page_end <= 0:
+            if is_figure_chunk(r.chunk_id):
+                # A figure shares title and page with the text beside it and
+                # with other figures on its page; it duplicates none of them.
+                key_parts.append(r.chunk_id)
+            elif r.page_start <= 0 and r.page_end <= 0:
                 # Page-less sources: disambiguate chunks via text prefix
                 text_sig = r.text[:64] if r.text else r.chunk_id
                 key_parts.append(text_sig)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import re
 
-from ..retrieval.base import RetrievedChunk
+from ..retrieval.base import RetrievedChunk, is_figure_chunk
 from ..retrieval.boost_config import BoostConfig
 
 logger = logging.getLogger(__name__)
@@ -241,6 +241,10 @@ def rerank_results(
     if diversify_by_section:
         seen_sections: dict[str, RetrievedChunk] = {}
         for chunk in chunks:
+            if is_figure_chunk(chunk.chunk_id):
+                # A section's figures are not repeats of its text or of each other.
+                seen_sections[chunk.chunk_id] = chunk
+                continue
             key = chunk.section_path or chunk.title or chunk.chunk_id
             # Normalize: just use first 2 components for diversity
             parts = key.split(" > ")
