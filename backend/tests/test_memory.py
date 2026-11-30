@@ -48,7 +48,9 @@ def nb():
 def answer_quiz(nb, index=0, wrong=True, section=SECTION):
     return upsert_review_item(
         notebook_id=nb["id"], artifact_id=nb["quiz"], item_type="quiz_question", item_index=index,
-        prompt="Q", source_document_id="d1", section_path=section,
+        prompt="Which key is at the root of a min-heap?", answer="A. The smallest",
+        last_user_answer="A. The smallest" if not wrong else "B. The largest",
+        source_document_id="d1", section_path=section,
         is_mistake=wrong, is_corrected=not wrong,
     )
 
@@ -105,6 +107,8 @@ def test_wrong_quiz_answer_brings_a_reminder_until_it_is_corrected(nb):
     ask(pipeline, nb)
     block = pipeline._generator.generate.call_args.kwargs["memory_block"]
     assert "not book content" in block and SECTION in block
+    # the model sees what was asked, what the user chose and what was right
+    assert "Which key is at the root of a min-heap? | The user chose: B. The largest | Correct: A. The smallest" in block
 
     answer_quiz(nb, wrong=False)  # the same question, answered right later
     pipeline = make_pipeline()

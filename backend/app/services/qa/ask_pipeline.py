@@ -498,7 +498,10 @@ class AgenticAskPipeline:
         # actually cites, and those with uncorrected mistakes get a reminder.
         places = [(c.document_id, c.section_path) for c in memory.cited(internal_answer, citems)]
         _memory(lambda: memory.record_asked(notebook_id, places), None)
-        reminders = _memory(lambda: memory.mistakes_in(notebook_id, places), [])
+        reminders = _memory(lambda: [
+            {key: m[key] for key in ("document_id", "section_path", "mistakes")}
+            for m in memory.mistakes_in(notebook_id, places)
+        ], [])
 
         evidence_status = final_eval.status if final_eval else "unknown"
         agent_status = "completed"

@@ -20,6 +20,7 @@ import uuid
 from ..db import session
 
 MAX_BLOCK_WORDS = 300
+MISTAKES_SHOWN = 3  # per section, the newest: the wording of each question the user got wrong
 SEPARATOR = " > "
 
 # Words that mark a request to remember something. Only a message containing
@@ -96,15 +97,25 @@ def same_section(a: str, b: str) -> bool:
 
 
 def open_mistakes(notebook_id: str) -> list[dict]:
-    """Uncorrected quiz mistakes per section: {document_id, section_path, mistakes}."""
+    """Uncorrected quiz mistakes per section, the newest questions first:
+    {document_id, section_path, mistakes, questions: [{prompt, picked, correct}]}."""
     rows = _conn().execute(
-        """SELECT source_document_id AS document_id, section_path, COUNT(*) AS mistakes
+        """SELECT source_document_id AS document_id, section_path, prompt,
+                  last_user_answer AS picked, answer AS correct
            FROM review_items
            WHERE notebook_id = ? AND is_mistake = 1 AND is_corrected = 0 AND section_path != ''
-           GROUP BY source_document_id, section_path""",
+           ORDER BY updated_at DESC, rowid DESC""",
         (notebook_id,),
     ).fetchall()
-    return [dict(r) for r in rows]
+    sections: dict[tuple[str, str], dict] = {}
+    for r in rows:
+        section = sections.setdefault(
+            (r["document_id"], r["section_path"]),
+            {"document_id": r["document_id"], "section_path": r["section_path"], "mistakes": 0, "questions": []},
+        )
+        section["mistakes"] += 1
+        section["questions"].append({"prompt": r["prompt"], "picked": r["picked"], "correct": r["correct"]})
+    return list(sections.values())
 
 
 def mistakes_in(notebook_id: str, places: list[tuple[str, str]]) -> list[dict]:
@@ -172,19 +183,30 @@ def clear_study_record(notebook_id: str) -> None:
 
 # ── Prompt ──
 
+def _clip(text: str, limit: int) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
 def prompt_block(notebook_id: str, places: list[tuple[str, str]]) -> str:
     """What the answer model is told: the entries, and the mistakes in the
     sections of the passages it is about to read. "" when there is nothing."""
-    lines = [f"- {e['text']}" for e in list_entries()]
-    lines += [
-        f"- The user answered {m['mistakes']} quiz question(s) wrong in \"{m['section_path']}\" and has not "
-        "corrected them; explain that section's ideas with extra care."
-        for m in mistakes_in(notebook_id, places)
-    ]
+    lines = []
+    for m in mistakes_in(notebook_id, places):
+        lines.append(
+            f"- The user answered {m['mistakes']} quiz question(s) wrong in \"{m['section_path']}\" and has not "
+            "corrected them. Where the answer touches what they got wrong, make the misunderstanding clear."
+        )
+        for q in m["questions"][:MISTAKES_SHOWN]:
+            lines.append(
+                f"  - Question: {_clip(q['prompt'], 240)} | The user chose: {_clip(q['picked'], 120) or 'unknown'}"
+                f" | Correct: {_clip(q['correct'], 120) or 'unknown'}"
+            )
+    lines += [f"- {e['text']}" for e in list_entries()]
     if not lines:
         return ""
     kept, words = [], 0
-    for line in lines:  # whole lines, oldest entries first, until the budget is spent
+    for line in lines:  # whole lines, this question's mistakes first, until the budget is spent
         words += len(line.split())
         if words > MAX_BLOCK_WORDS:
             break
