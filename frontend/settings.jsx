@@ -1058,7 +1058,7 @@ const SettingsModal = ({
                     checked={!!features.figure_import}
                     onChange={(value) => saveFeature('figure_import', value)}
                     label="Import figures"
-                    description="When a PDF is added, its figures are extracted and described by the LLM in the background (needs a model that reads images), so questions can find them and answers can show them. Add a book again to give an existing source its figures."
+                    description="When a PDF is added, its figures are extracted and described by the LLM in the background (needs a model that reads images), so questions can find them and answers can show them. PDF only; scanned PDFs have no figures. Add a book again to give an existing source its figures, or to redo them."
                   />
                 </SettingsField>
               </>

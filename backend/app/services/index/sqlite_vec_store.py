@@ -126,17 +126,22 @@ class SqliteVecStore:
             raise
         logger.debug("Upserted %d chunks into %s", len(chunks), VEC_TABLE)
 
-    def delete_by_document_id(self, document_id: str) -> None:
-        """Delete all vector rows for a document (via the document_id metadata column).
+    def delete_by_document_id(self, document_id: str, chunk_strategy: str | None = None) -> None:
+        """Delete all vector rows for a document (via the document_id metadata column),
+        or only those of one chunk strategy.
 
         The vec0 table is created lazily on first embed; when it does not exist
         there are no vectors to delete, so treat that as idempotent success.
         """
         conn = get_connection()
         try:
-            conn.execute(
-                f"DELETE FROM {VEC_TABLE} WHERE document_id = ?", (document_id,)
-            )
+            if chunk_strategy is None:
+                conn.execute(f"DELETE FROM {VEC_TABLE} WHERE document_id = ?", (document_id,))
+            else:
+                conn.execute(
+                    f"DELETE FROM {VEC_TABLE} WHERE document_id = ? AND chunk_strategy = ?",
+                    (document_id, chunk_strategy),
+                )
             conn.commit()
         except sqlite3.OperationalError as exc:
             conn.rollback()

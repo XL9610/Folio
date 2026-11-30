@@ -24,10 +24,21 @@ import fitz
 
 logger = logging.getLogger(__name__)
 
+# A label ("Figure", "Example", ...), its number, then the caption text.
 CAPTION_RE = re.compile(
-    r"^\s*(?:figure|fig\.|example|ex\.|table|plate|illustration|diagram|chart|map|图|表|例)\s*[\dA-Z]",
-    re.IGNORECASE,
+    r"^\s*(?i:figure|fig\.|example|ex\.|table|plate|illustration|diagram|chart|map|图|表|例)\s*"
+    r"(?:\d[\w.\-–:]*|[A-Z]{1,3}[.\-]?\d[\w.\-–]*|[IVXLC]+(?![A-Za-z]))[\s.:—–-]*(?P<rest>.*)",
+    re.DOTALL,
 )
+_SENTENCE_RE = re.compile(r"[a-z]{2,}(?![A-Za-z])")
+
+
+def is_caption(text: str) -> bool:
+    """A caption, not a sentence that mentions a figure: "Figure 1-2 shows these
+    two types..." continues in lower case, a caption does not."""
+    m = CAPTION_RE.match(text)
+    return bool(m) and len(text) < 600 and not _SENTENCE_RE.match(m["rest"])
+
 
 MIN_W, MIN_H = 90.0, 60.0          # points; smaller graphics are icons and rules
 REPEAT_PAGES = 4                   # same image on this many pages = page furniture
@@ -94,6 +105,21 @@ def _region_for_caption(cap: fitz.Rect, graphics: list[fitz.Rect], barriers: lis
     return None
 
 
+def looks_scanned(pdf_path: str | Path) -> bool:
+    """Most pages are one page-sized image: a scan, where a figure cannot be
+    told apart from the page it is printed on."""
+    doc = fitz.open(str(pdf_path))
+    try:
+        pages = [doc[i] for i in range(0, len(doc), max(1, len(doc) // 40))]
+        full = sum(
+            1 for p in pages
+            if any(abs(fitz.Rect(i["bbox"]) & p.rect) > 0.85 * abs(p.rect) for i in p.get_image_info())
+        )
+        return full > len(pages) / 2
+    finally:
+        doc.close()
+
+
 def extract_figures(pdf_path: str | Path, out_dir: str | Path, max_figures: int = 2000) -> list[ExtractedFigure]:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -111,7 +137,7 @@ def extract_figures(pdf_path: str | Path, out_dir: str | Path, max_figures: int 
             if len(figures) >= max_figures:
                 break
             blocks = [(fitz.Rect(b[:4]), b[4].strip()) for b in page.get_text("blocks") if b[6] == 0 and b[4].strip()]
-            captions = [(r, t) for r, t in blocks if CAPTION_RE.match(t) and len(t) < 600]
+            captions = [(r, t) for r, t in blocks if is_caption(t)]
             images = [fitz.Rect(i["bbox"]) & page.rect for i in page.get_image_info(hashes=True)
                       if i.get("digest") not in repeated]
             images = [r for r in images if r.width >= MIN_W and r.height >= MIN_H
@@ -122,7 +148,7 @@ def extract_figures(pdf_path: str | Path, out_dir: str | Path, max_figures: int 
             regions: list[tuple[fitz.Rect, str]] = []
             if captions:
                 graphics = _graphics(page, repeated)
-                body = [r for r, t in blocks if len(t) >= BODY_TEXT_CHARS and not CAPTION_RE.match(t)]
+                body = [r for r, t in blocks if len(t) >= BODY_TEXT_CHARS and not is_caption(t)]
                 for cap, text in captions:
                     others = [r for r, _ in captions if r != cap]
                     region = _region_for_caption(cap, graphics, body + others)

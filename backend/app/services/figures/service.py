@@ -27,13 +27,27 @@ FIGURE_ID_PREFIX = "fig-"
 DESCRIBE_WORKERS = 4
 INDEX_BATCH = 16
 
+SKIP_WORD = "SKIP"
 DESCRIBE_PROMPT = (
-    "This image is a figure from a textbook. Describe it for a search index so a student's "
-    "question can find it: what kind of figure it is, what it shows, and every piece of text, "
-    "label, number or musical/technical detail you can read. Do not guess beyond what is "
-    "visible. At most 120 words.\n"
-    "If the image is only decoration and carries no subject content (a stock photo, an "
-    "ornament, a logo, a page fragment), reply with the single word DECORATIVE instead."
+    "This image was cut out of a book or article that a student is studying.{caption}\n"
+    "First decide whether it carries subject content.\n"
+    f"Reply with only `{SKIP_WORD}: <reason in two or three words>` when it is one of:\n"
+    "- an advertisement, a logo or publisher's mark, a book cover or title page;\n"
+    "- a generic stock or mood photo: people or objects that merely decorate a topic and "
+    "could be swapped for another picture without losing any information. That includes "
+    "concept pictures such as a sign, blocks or letters spelling a word (TAX, DEBT), hands "
+    "holding money or a phone, a piggy bank, a flag, a thermometer, a company building, and "
+    "everyday office, shopping or family scenes;\n"
+    "- a box of plain running prose, with no table, diagram, notation or picture in it;\n"
+    "- an ornament, a page fragment or a mostly blank area.\n"
+    "Never skip charts, graphs, diagrams, tables, maps, music notation, code, formulas, "
+    "screenshots, artworks, manuscripts and historical documents, scientific or documentary "
+    "photographs (specimens, anatomy, instruments, named people, places, events), or "
+    "illustrations that belong to a story.\n"
+    "Otherwise describe it for a search index so a student's question can find it: what kind "
+    "of figure it is, what it shows, and every piece of text, label, number or "
+    "musical/technical detail you can read. Do not guess beyond what is visible. "
+    "At most 120 words."
 )
 
 _running: set[str] = set()
@@ -97,6 +111,39 @@ def prune_orphan_files() -> None:
             shutil.rmtree(folder, ignore_errors=True)
 
 
+def is_running(document_id: str) -> bool:
+    with _running_lock:
+        return document_id in _running
+
+
+def set_note(document_id: str, note: str) -> None:
+    """Why a source has no figures ("PDF only", "scanned PDF", "none found"), or ""."""
+    conn = get_connection()
+    conn.execute("UPDATE source_documents SET figures_note = ? WHERE id = ?", (note, document_id))
+    conn.commit()
+
+
+def reset(document_id: str) -> None:
+    """Forget a document's figures (rows, search entries, image files) so they
+    can be imported afresh."""
+    from ..index.sqlite_vec_store import SqliteVecStore
+    from ..retrieval.keyword_backend import get_keyword_backend
+
+    conn = get_connection()
+    ids = [r[0] for r in conn.execute("SELECT id FROM figures WHERE document_id = ?", (document_id,)).fetchall()]
+    if not ids:
+        return
+    SqliteVecStore().delete_by_document_id(document_id, chunk_strategy="figure")
+    try:
+        get_keyword_backend().delete_chunks(ids)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("BM25x removal of figures skipped or failed: %s", exc)
+    conn.execute("DELETE FROM chunks WHERE document_id = ? AND chunk_strategy = 'figure'", (document_id,))
+    conn.execute("DELETE FROM figures WHERE document_id = ?", (document_id,))
+    conn.commit()
+    shutil.rmtree(_root() / document_id, ignore_errors=True)
+
+
 # -- import ----------------------------------------------------------------
 
 def extract_and_store(pdf_path: str, notebook_id: str, document_id: str) -> int:
@@ -117,15 +164,18 @@ def extract_and_store(pdf_path: str, notebook_id: str, document_id: str) -> int:
 
 def _describe(client, fig: dict[str, Any]) -> tuple[str, str]:
     """(status, description) for one figure."""
+    caption = f' Its caption reads: "{fig["caption"]}"' if fig.get("caption") else ""
     try:
-        text = client.describe_image(DESCRIBE_PROMPT, Path(fig["file_path"]).read_bytes()).strip()
+        text = client.describe_image(
+            DESCRIBE_PROMPT.format(caption=caption), Path(fig["file_path"]).read_bytes()
+        ).strip()
     except Exception as exc:  # noqa: BLE001 — one bad figure must not stop the rest
         logger.warning("Figure %s could not be described: %s", fig["id"], exc)
         return "failed", ""
     if not text:
         return "failed", ""
-    if text.upper().startswith("DECORATIVE"):
-        return "skipped", ""
+    if text.lstrip("`*").upper().startswith((SKIP_WORD, "DECORATIVE")):
+        return "skipped", text[:80]   # the reason, kept for inspection
     return "done", text
 
 

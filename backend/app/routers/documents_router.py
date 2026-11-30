@@ -78,14 +78,23 @@ def _import_figures(source: SourceInput, tmp_path: str, document_id: str) -> Non
     """Pull the figures out of a PDF while the upload still exists, then have
     them described in the background. Runs after the text import is reported
     complete, so the book is usable meanwhile. Re-adding a book that was
-    imported without figures (a duplicate) adds just its figures."""
-    if not config.figure_import_enabled or source.source_type != "pdf" or not document_id:
+    imported without figures (a duplicate) adds just its figures; re-adding
+    one that has figures imports them afresh. A source that ends up without
+    figures gets a note saying why."""
+    if not config.figure_import_enabled or not document_id:
         return
     from ..services.figures import service as figures
+    from ..services.figures.extract import looks_scanned
     try:
-        if not figures.has_figures(document_id):
-            count = figures.extract_and_store(tmp_path, source.notebook_id, document_id)
-            logger.info("Extracted %d figure(s) from %s", count, source.filename)
+        if source.source_type != "pdf":
+            figures.set_note(document_id, "PDF only")
+            return
+        if figures.is_running(document_id):
+            return
+        figures.reset(document_id)
+        count = figures.extract_and_store(tmp_path, source.notebook_id, document_id)
+        logger.info("Extracted %d figure(s) from %s", count, source.filename)
+        figures.set_note(document_id, "" if count else "scanned PDF" if looks_scanned(tmp_path) else "none found")
         figures.start_describing(document_id)
     except Exception as exc:  # noqa: BLE001 — figures never fail a finished import
         logger.error("Figure import failed for %s: %s", document_id, exc, exc_info=True)
@@ -221,6 +230,7 @@ async def list_documents_endpoint(
             "dense_indexed": d["status"] == "completed",
             "created_at": d["created_at"],
             "figures": figure_counts.get(d["id"]),
+            "figures_note": d.get("figures_note") or "",
             **document_structure_fields(d),
         }
         for d in docs

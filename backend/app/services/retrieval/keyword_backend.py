@@ -43,6 +43,8 @@ class KeywordBackend(Protocol):
 
     def delete_document(self, document_id: str) -> None: ...
 
+    def delete_chunks(self, chunk_ids: list[str]) -> None: ...
+
     @staticmethod
     def name() -> str: ...
 
@@ -227,6 +229,9 @@ class ImprovedFTSBackend:
         pass  # FTS5 auto-syncs via SQLite triggers
 
     def delete_document(self, document_id: str) -> None:
+        pass  # FTS5 triggers handle cleanup
+
+    def delete_chunks(self, chunk_ids: list[str]) -> None:
         pass  # FTS5 triggers handle cleanup
 
 
@@ -444,14 +449,17 @@ class BM25xKeywordBackend:
             logger.warning("BM25x index_chunks failed: %s", exc)
 
     def delete_document(self, document_id: str) -> None:
+        self._delete_where(lambda meta: meta.get("document_id") == document_id)
+
+    def delete_chunks(self, chunk_ids: list[str]) -> None:
+        wanted = set(chunk_ids)
+        self._delete_where(lambda meta: meta.get("chunk_id") in wanted)
+
+    def _delete_where(self, match) -> None:
         if self._bm25 is None:
             return
         try:
-            indices_to_delete = [
-                idx
-                for idx, meta in self._idx_to_chunk.items()
-                if meta.get("document_id") == document_id
-            ]
+            indices_to_delete = [idx for idx, meta in self._idx_to_chunk.items() if match(meta)]
             if indices_to_delete:
                 self._bm25.delete(indices_to_delete)
                 for idx in indices_to_delete:

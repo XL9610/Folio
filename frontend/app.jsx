@@ -145,6 +145,7 @@ const mapDocumentToSource = (doc) => {
     pages: doc.page_count || 0,
     chunks: doc.chunk_count || 0,
     figures: doc.figures || null,
+    figuresNote: doc.figures_note || '',
     status: (doc.status === 'completed' || doc.status === 'already_ingested' || doc.status === 'indexed_partial' || doc.status === 'fts_only') ? 'ready'
       : (doc.status === 'failed') ? 'failed'
       : 'processing',
@@ -357,13 +358,17 @@ const App = ({ notebookId = 'default', onBack, onReady }) => {
   // While a source's figures are still being described in the background,
   // keep its figure count current (only that field: a full refresh would
   // flash the loading state).
+  // Figures are extracted just after an import is reported complete, so keep
+  // looking for a short while after each finished import as well.
+  const figureWatchUntilRef = useRef(0);
   useEffect(() => {
-    if (!sources.some(s => s.figures && s.figures.pending > 0)) return;
+    if (!sources.some(s => s.figures && s.figures.pending > 0) && Date.now() > figureWatchUntilRef.current) return;
     const id = setTimeout(async () => {
       try {
         const docs = await window.FOLIO_API.listDocuments(notebookId);
-        const byId = Object.fromEntries(docs.map(d => [d.document_id, d.figures || null]));
-        setSources(prev => prev.map(s => (s.id in byId ? { ...s, figures: byId[s.id] } : s)));
+        const byId = Object.fromEntries(docs.map(d => [d.document_id, d]));
+        setSources(prev => prev.map(s => (s.id in byId
+          ? { ...s, figures: byId[s.id].figures || null, figuresNote: byId[s.id].figures_note || '' } : s)));
       } catch (e) {}
     }, 5000);
     return () => clearTimeout(id);
@@ -407,6 +412,7 @@ const App = ({ notebookId = 'default', onBack, onReady }) => {
             if (job.status === 'failed' && job.error_message) {
               alert('A background import failed: ' + job.error_message);
             }
+            figureWatchUntilRef.current = Date.now() + 90000;
             refreshSourcesRef.current();
           } else {
             remaining.push(jobId);

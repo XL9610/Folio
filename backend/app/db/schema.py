@@ -553,6 +553,7 @@ def run_migrations(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "source_documents", "structure_user_note", "TEXT DEFAULT NULL")
     _ensure_column(conn, "source_documents", "structure_llm_instruction", "TEXT DEFAULT NULL")
     _ensure_column(conn, "notebooks", "description", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(conn, "source_documents", "figures_note", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(conn, "notebooks", "last_opened_at", "TEXT DEFAULT NULL")
     _create_document_extractions(conn)
     _create_document_summary_nodes(conn)

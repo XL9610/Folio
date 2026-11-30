@@ -8,7 +8,7 @@ import pytest
 from app.repositories import chunk_repository, document_repository
 from app.repositories.notebook_repository import create_notebook
 from app.services.figures import service as figures
-from app.services.figures.extract import extract_figures
+from app.services.figures.extract import extract_figures, is_caption, looks_scanned
 
 
 def _png(width: int, height: int) -> bytes:
@@ -46,6 +46,15 @@ def test_extract_keeps_content_figures_and_drops_furniture(figure_pdf, tmp_path)
     assert all(f.path.is_file() and f.width > 100 for f in found)
 
 
+def test_a_sentence_about_a_figure_is_not_its_caption():
+    for text in ["Figure 2.1 Supply and demand", "EXAMPLE 3.2 Office antiphon, Tecum principium",
+                 "Figure A.3", "Table 10.4: The Superinvestors", "Fig. 3. (a) inhalation", "图 3 供需曲线"]:
+        assert is_caption(text), text
+    for text in ["Figure 1-2 shows these two types of language models.", "Table 6.4 shows the running times",
+                 "Table of Contents", "Examples", "Maps xiii", "Figure in the financials."]:
+        assert not is_caption(text), text
+
+
 class FakeVisionClient:
     """Calls arrive from several threads, so the reply depends on the image
     only: the plain grey picture is decoration, the drawn chart is content."""
@@ -55,7 +64,9 @@ class FakeVisionClient:
     def describe_image(self, prompt, image, max_tokens=400):
         assert image[:2] == bytes([0xFF, 0xD8])  # a JPEG
         mostly_grey = fitz.Pixmap(image).color_topusage()[1][0] < 220
-        return "Decorative image: a stock photo of a smiling woman in a wide hat." if mostly_grey else "A supply and demand chart with a zebra label."
+        # the model is told the caption of a captioned figure
+        assert mostly_grey or 'Its caption reads: "Figure 2.1 Supply and demand"' in prompt
+        return "SKIP: stock photo" if mostly_grey else "A supply and demand chart with a zebra label."
 
 
 def test_described_figures_become_searchable_chunks(figure_pdf, monkeypatch):
@@ -86,8 +97,14 @@ def test_described_figures_become_searchable_chunks(figure_pdf, monkeypatch):
     assert hit["section_path"] == "2. Markets" and hit["page_start"] == 2
     assert hit["text"].startswith("[Figure on page 2] Figure 2.1 Supply and demand")
 
-    # deleting the document removes its figures; the files go at the next startup
+    # importing the figures afresh forgets the old ones first
     folder = figures._root() / doc["id"]
+    figures.reset(doc["id"])
+    assert not figures.has_figures(doc["id"]) and not folder.exists()
+    assert chunk_repository.search_chunks_fts(nb["id"], "zebra", document_ids=[doc["id"]]) == []
+    assert figures.extract_and_store(str(figure_pdf), nb["id"], doc["id"]) == 2
+
+    # deleting the document removes its figures; the files go at the next startup
     document_repository.delete_document(doc["id"])
     assert not figures.has_figures(doc["id"])
     figures.prune_orphan_files()
@@ -133,3 +150,36 @@ def test_generator_attaches_cited_figure_images(monkeypatch):
     client = Client(reject_images=True)
     answer, _ = AgentAnswerGenerator(client).generate("What does the chart show?", [], PlanResult(task="explain"), tr, {})
     assert answer == "See the chart [S2]." and isinstance(client.calls[-1], str)
+
+
+def test_a_source_without_figures_says_why(figure_pdf, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.core.config import config
+    from app.routers.documents_router import _import_figures
+
+    monkeypatch.setattr(config, "figure_import_enabled", True)
+    monkeypatch.setattr(figures, "start_describing", lambda document_id: None)
+    nb = create_notebook("figure notes")
+
+    def note_after_import(source_type, path):
+        doc = document_repository.create_source_document(nb["id"], "book")
+        _import_figures(SimpleNamespace(source_type=source_type, notebook_id=nb["id"], filename="book"), str(path), doc["id"])
+        return document_repository.get_document(doc["id"])["figures_note"]
+
+    scan = fitz.open()
+    for _ in range(3):  # every page is one page-sized picture
+        page = scan.new_page()
+        page.insert_image(page.rect, stream=_png(600, 800))
+    scan_path = tmp_path / "scan.pdf"
+    scan.save(str(scan_path))
+    plain = fitz.open()
+    plain.new_page().insert_text((72, 100), "Only words here.")
+    plain_path = tmp_path / "plain.pdf"
+    plain.save(str(plain_path))
+
+    assert looks_scanned(scan_path) and not looks_scanned(figure_pdf)
+    assert note_after_import("epub", figure_pdf) == "PDF only"
+    assert note_after_import("pdf", scan_path) == "scanned PDF"
+    assert note_after_import("pdf", plain_path) == "none found"
+    assert note_after_import("pdf", figure_pdf) == ""

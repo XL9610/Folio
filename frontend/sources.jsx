@@ -69,9 +69,10 @@ const sortSourcesForDisplay = (sources, sortMode = 'recent') => {
 };
 
 const SourceItem = ({ source, included, onToggleInclude, onDelete }) => {
-  const { title, authors, edition, pages, chunks, status, progress, progressLabel, originalFilename, figures } = source;
-  // "figures 120/450" while they are being described, "312 figures" after.
-  const figureLabel = !figures || !figures.total ? ''
+  const { title, authors, edition, pages, chunks, status, progress, progressLabel, originalFilename, figures, figuresNote } = source;
+  // "figures 120/450" while they are being described, "312 figures" after,
+  // "no figures (scanned PDF)" when figure import found nothing to take.
+  const figureLabel = !figures || !figures.total ? (figuresNote ? `no figures (${figuresNote})` : '')
     : figures.pending > 0 ? `figures ${figures.total - figures.pending}/${figures.total}`
     : figures.done > 0 ? `${figures.done} ${figures.done === 1 ? 'figure' : 'figures'}` : '';
   const isProcessing = status === 'processing';
