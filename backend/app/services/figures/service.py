@@ -124,7 +124,7 @@ def _describe(client, fig: dict[str, Any]) -> tuple[str, str]:
         return "failed", ""
     if not text:
         return "failed", ""
-    if text.upper().startswith("DECORATIVE") and len(text) < 40:
+    if text.upper().startswith("DECORATIVE"):
         return "skipped", ""
     return "done", text
 

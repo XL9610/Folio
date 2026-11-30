@@ -55,7 +55,7 @@ class FakeVisionClient:
     def describe_image(self, prompt, image, max_tokens=400):
         assert image[:2] == bytes([0xFF, 0xD8])  # a JPEG
         mostly_grey = fitz.Pixmap(image).color_topusage()[1][0] < 220
-        return "DECORATIVE" if mostly_grey else "A supply and demand chart with a zebra label."
+        return "Decorative image: a stock photo of a smiling woman in a wide hat." if mostly_grey else "A supply and demand chart with a zebra label."
 
 
 def test_described_figures_become_searchable_chunks(figure_pdf, monkeypatch):
