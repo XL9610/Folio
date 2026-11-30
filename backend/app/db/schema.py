@@ -35,6 +35,7 @@ def create_tables(conn: sqlite3.Connection) -> None:
     _create_saved_conversations(conn)
     _create_document_summary_nodes(conn)
     _create_figures(conn)
+    _create_memory(conn)
     _create_indexes(conn)
     _set_version(conn)
     run_migrations(conn)
@@ -269,6 +270,30 @@ def _create_figures(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_figures_document ON figures(document_id, status)"
     )
+
+
+def _create_memory(conn: sqlite3.Connection) -> None:
+    # Long-term memory. `memory_entries` are app-wide notes about the user,
+    # written or confirmed by the user. `chapter_activity` counts the questions
+    # whose answers cited a section. Mistakes are not copied here: they are
+    # read from `review_items`.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS memory_entries (
+            id         TEXT PRIMARY KEY,
+            text       TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS chapter_activity (
+            notebook_id   TEXT NOT NULL,
+            document_id   TEXT NOT NULL,
+            section_path  TEXT NOT NULL,
+            ask_count     INTEGER NOT NULL DEFAULT 0,
+            last_asked_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (notebook_id, document_id, section_path)
+        )
+    """)
 
 
 def _create_saved_conversations(conn: sqlite3.Connection) -> None:
@@ -555,6 +580,7 @@ def run_migrations(conn: sqlite3.Connection) -> None:
     _ensure_column(conn, "notebooks", "description", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(conn, "source_documents", "figures_note", "TEXT NOT NULL DEFAULT ''")
     _ensure_column(conn, "notebooks", "last_opened_at", "TEXT DEFAULT NULL")
+    _ensure_column(conn, "review_items", "is_corrected", "INTEGER NOT NULL DEFAULT 0")
     _create_document_extractions(conn)
     _create_document_summary_nodes(conn)
     _ensure_chunk_context_columns(conn)

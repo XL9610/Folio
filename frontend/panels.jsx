@@ -141,6 +141,7 @@ const QuizPanel = ({ source, onBack, artifact, onElaborate, compact, reviewItems
       page_end: Number.isFinite(Number(question?.page_end)) ? Number(question.page_end) : -1,
       is_starred: !!flags.is_starred,
       is_mistake: !!flags.is_mistake,
+      is_corrected: !!flags.is_corrected,
       last_user_answer: formatOptionAnswer(question, picked),
     };
   };
@@ -165,6 +166,10 @@ const QuizPanel = ({ source, onBack, artifact, onElaborate, compact, reviewItems
     if (!isCorrect) {
       saveQuizReviewItem(currentQuestion, answerPayload, { is_mistake: true })
         .catch(err => console.warn('Failed to save quiz mistake:', err));
+    } else if (currentReviewItem?.is_mistake) {
+      // answered right this time: the mistake stays in Review, marked corrected
+      saveQuizReviewItem(currentQuestion, answerPayload, { is_corrected: true })
+        .catch(err => console.warn('Failed to mark quiz mistake corrected:', err));
     }
   };
 

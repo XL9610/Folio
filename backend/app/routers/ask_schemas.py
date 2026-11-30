@@ -153,3 +153,5 @@ class AskResponse(BaseModel):
     # Debug/eval only: the answer before the overview presentation layer
     # hid internal [S#] markers (empty unless debug_retrieval was set).
     internal_answer: str = ""
+    memory_reminders: list[dict] = []
+    memory_proposal: str = ""

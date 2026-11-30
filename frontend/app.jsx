@@ -686,6 +686,10 @@ const App = ({ notebookId = 'default', onBack, onReady }) => {
       _webUsed: citations.some(c => c.source_type === 'web'),
       _quizContext: quizContext || null,
       _sourceDocumentIds: documentIds,
+      // Long-term memory: a section's reminder shows once per session.
+      _reminders: (result.memory_reminders || []).filter(r => !chat.some(m =>
+        (m._reminders || []).some(x => x.document_id === r.document_id && x.section_path === r.section_path))),
+      _memoryProposal: result.memory_proposal || '',
     };
   };
 
@@ -1658,6 +1662,7 @@ const App = ({ notebookId = 'default', onBack, onReady }) => {
         themes={window.THEMES}
         onResetSourceScope={resetSourceScope}
         onConfigSaved={refreshLlmStatus}
+        notebookId={notebookId}
       />
     </div>
   );

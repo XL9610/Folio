@@ -27,6 +27,7 @@ def upsert_review_item(
     page_end: int = -1,
     is_starred: bool = False,
     is_mistake: bool = False,
+    is_corrected: bool = False,
     last_user_answer: str = "",
 ) -> dict[str, Any]:
     """Create or update a review item.
@@ -42,9 +43,9 @@ def upsert_review_item(
             id, notebook_id, artifact_id, item_type, item_index, prompt, answer,
             choices_json, explanation, source_document_id, source_chunk_id,
             section_path, page_start, page_end, is_starred, is_mistake,
-            last_user_answer
+            last_user_answer, is_corrected
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(notebook_id, artifact_id, item_type, item_index) DO UPDATE SET
             prompt = excluded.prompt,
             answer = excluded.answer,
@@ -57,6 +58,9 @@ def upsert_review_item(
             page_end = excluded.page_end,
             is_starred = MAX(review_items.is_starred, excluded.is_starred),
             is_mistake = MAX(review_items.is_mistake, excluded.is_mistake),
+            -- answered right later = corrected; answered wrong again = not
+            is_corrected = CASE WHEN excluded.is_mistake = 1 THEN 0
+                ELSE MAX(review_items.is_corrected, excluded.is_corrected) END,
             last_user_answer = CASE
                 WHEN excluded.last_user_answer != '' THEN excluded.last_user_answer
                 ELSE review_items.last_user_answer
@@ -81,6 +85,7 @@ def upsert_review_item(
             1 if is_starred else 0,
             1 if is_mistake else 0,
             last_user_answer,
+            1 if is_corrected and not is_mistake else 0,
         ),
     )
     conn.commit()
@@ -137,4 +142,5 @@ def _row_to_dict(row: Any) -> dict[str, Any]:
         d["choices"] = raw_choices or []
     d["is_starred"] = bool(d.get("is_starred"))
     d["is_mistake"] = bool(d.get("is_mistake"))
+    d["is_corrected"] = bool(d.get("is_corrected"))
     return d

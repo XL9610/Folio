@@ -124,3 +124,8 @@ class AskResult:
     # Debug/eval only (populated when debug_retrieval=True): the answer
     # before the overview presentation layer hid its internal [S#] markers.
     internal_answer: str = ""
+    # Long-term memory: sections the answer cites that hold uncorrected quiz
+    # mistakes ({"document_id", "section_path", "mistakes"}), and a note about
+    # the user that the model proposes to remember (stored only on confirm).
+    memory_reminders: list[dict] = field(default_factory=list)
+    memory_proposal: str = ""

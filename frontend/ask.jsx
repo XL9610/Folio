@@ -473,7 +473,7 @@ const ReasoningSteps = ({ steps, live }) => {
   );
 };
 
-const AssistantMessage = ({ msg, onFollowUp, onSaveMessage, onRegenerate, onDelete, showAgentTrace = false }) => {
+const AssistantMessage = ({ msg, onFollowUp, onSaveMessage, onRegenerate, onDelete, onRemember, showAgentTrace = false }) => {
   // Label is shown only for error states; the normal "Study Companion" /
   // "From your sources" label is noise and removed.
   let label = null;
@@ -507,6 +507,23 @@ const AssistantMessage = ({ msg, onFollowUp, onSaveMessage, onRegenerate, onDele
       {msg.plan && <PlanTable plan={msg.plan} />}
 
       {msg.citations && msg.citations.length > 0 && <Citations citations={msg.citations} />}
+
+      {(msg._reminders || []).map(r => (
+        <div key={r.document_id + r.section_path} className="sans mt-4" data-testid="memory-reminder" style={{ fontSize: 'calc(12px * var(--folio-font-scale, 1))', color: 'var(--warn)', lineHeight: 1.5 }}>
+          From your study record: {r.mistakes} uncorrected quiz mistake{r.mistakes === 1 ? '' : 's'} in "{r.section_path}". They are in Studio, under Review.
+        </div>
+      ))}
+
+      {msg._memoryProposal && onRemember && (
+        <div className="mt-4 flex items-center gap-3 sans" style={{ fontSize: 'calc(12px * var(--folio-font-scale, 1))' }}>
+          <button
+            className="rounded-full px-3 py-1.5"
+            style={{ color: 'var(--surface-main)', background: 'var(--accent)', fontWeight: 500 }}
+            onClick={() => onRemember(msg, true)}
+          >Remember</button>
+          <button style={{ color: 'var(--text-muted)' }} onClick={() => onRemember(msg, false)}>No thanks</button>
+        </div>
+      )}
 
       <AgentTrace msg={msg} show={showAgentTrace} />
 
@@ -550,8 +567,8 @@ const AssistantMessage = ({ msg, onFollowUp, onSaveMessage, onRegenerate, onDele
   );
 };
 
-const Message = ({ msg, onFollowUp, onSaveMessage, onRegenerate, onDelete, showAgentTrace = false }) =>
-  msg.role === 'user' ? <UserMessage msg={msg} /> : <AssistantMessage msg={msg} onFollowUp={onFollowUp} onSaveMessage={onSaveMessage} onRegenerate={onRegenerate} onDelete={onDelete} showAgentTrace={showAgentTrace} />;
+const Message = ({ msg, onFollowUp, onSaveMessage, onRegenerate, onDelete, onRemember, showAgentTrace = false }) =>
+  msg.role === 'user' ? <UserMessage msg={msg} /> : <AssistantMessage msg={msg} onFollowUp={onFollowUp} onSaveMessage={onSaveMessage} onRegenerate={onRegenerate} onDelete={onDelete} onRemember={onRemember} showAgentTrace={showAgentTrace} />;
 
 const TypingIndicator = () => (
   <div className="fade-in py-2">
@@ -863,6 +880,25 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
     if (onDeleteTurn) onDeleteTurn(msg.id);
   };
 
+  // The model proposed a note about the user; it is stored only on "Remember".
+  const handleRemember = async (msg, accept) => {
+    let text = 'Not remembered.';
+    if (accept) {
+      try {
+        const res = await fetch(`${window.FOLIO_API_BASE}/api/memory/entries`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: msg._memoryProposal }),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        text = `Remembered: ${msg._memoryProposal}\n\nYou can edit or delete it in Settings, under Memory.`;
+      } catch (e) {
+        text = 'Could not save this note. Try again from Settings, under Memory.';
+      }
+    }
+    setChat(c => c.map(m => (m.id === msg.id ? { ...m, text, _memoryProposal: '' } : m)));
+  };
+
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--surface-main)' }}>
       {/* Reading area ...no top toolbar, the page IS the surface */}
@@ -904,7 +940,7 @@ const ChatCenter = ({ notebookTitle, notebookSubtitle, includedCount, totalSourc
 
           {chat.length > 0 && (
             <div className="reading-col mx-auto pb-12 space-y-10">
-              {chat.map(m => <Message key={m.id} msg={m} onFollowUp={handleFollowUp} onSaveMessage={handleSaveMessage} onRegenerate={onRegenerateTurn ? handleRegenerate : null} onDelete={onDeleteTurn ? handleDelete : null} showAgentTrace={chatPreferences.showAgentTrace} />)}
+              {chat.map(m => <Message key={m.id} msg={m} onFollowUp={handleFollowUp} onSaveMessage={handleSaveMessage} onRegenerate={onRegenerateTurn ? handleRegenerate : null} onDelete={onDeleteTurn ? handleDelete : null} onRemember={handleRemember} showAgentTrace={chatPreferences.showAgentTrace} />)}
               {thinking && !chat[chat.length - 1]?._streaming && <TypingIndicator />}
             </div>
           )}

@@ -343,6 +343,126 @@ const useFolioSettings = () => {
   return [settings, updateSettings, resetAllSettings];
 };
 
+// Long-term memory: the notes about the user (app-wide) and this notebook's
+// study record. Everything stored is listed here and can be removed.
+const MemorySettings = ({ open, notebookId, enabled, onToggle }) => {
+  const [tab, setTab] = React.useState(notebookId ? 'notebook' : 'global');
+  const [data, setData] = React.useState({ entries: [], sections: [] });
+  const [draft, setDraft] = React.useState('');
+  const call = (path, method = 'GET', body) => fetch(`${SETTINGS_API_BASE}/api/memory${path}`, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const load = () => call(notebookId ? `?notebook_id=${encodeURIComponent(notebookId)}` : '')
+    .then(res => res.json()).then(setData).catch(() => {});
+  React.useEffect(() => { if (open) load(); }, [open, notebookId]);
+  const run = (path, method, body) => call(path, method, body).then(load).catch(() => {});
+  const addEntry = () => {
+    const text = draft.trim();
+    if (!text) return;
+    setDraft('');
+    run('/entries', 'POST', { text });
+  };
+  const sectionQuery = (row) => `/sections?notebook_id=${encodeURIComponent(notebookId)}`
+    + (row ? `&document_id=${encodeURIComponent(row.document_id)}&section_path=${encodeURIComponent(row.section_path)}` : '');
+  const small = { fontSize: 'calc(11.5px * var(--folio-font-scale, 1))', color: 'var(--text-secondary)', lineHeight: 1.45 };
+  const rowStyle = { borderBottom: '1px solid var(--border-soft)', padding: '8px 0' };
+  const linkButton = (label, onClick) => (
+    <button type="button" className="sans" onClick={onClick} style={{ ...small, color: 'var(--text-muted)', flexShrink: 0 }}>{label}</button>
+  );
+
+  return (
+    <>
+      <SettingsField>
+        <ToggleControl
+          checked={!!enabled}
+          onChange={onToggle}
+          label="Use memory"
+          description="Answers take your notes and your uncorrected quiz mistakes into account, and remind you of those mistakes. Memory never changes which passages are found. Off: nothing is used and nothing is recorded."
+        />
+      </SettingsField>
+      {notebookId && (
+        <SettingsField>
+          <SegmentedControl
+            value={tab}
+            onChange={setTab}
+            options={[{ value: 'notebook', label: 'This notebook' }, { value: 'global', label: 'Global' }]}
+          />
+        </SettingsField>
+      )}
+
+      {tab === 'global' && (
+        <div data-testid="memory-global">
+          <div className="sans" style={{ ...small, marginBottom: 8 }}>
+            Notes about you, used in every notebook. Add them here, or say "remember that ..." in a chat and confirm.
+          </div>
+          {data.entries.map(entry => (
+            <div key={entry.id} className="flex items-center gap-3" style={rowStyle}>
+              <input
+                className="sans flex-1 bg-transparent outline-none"
+                style={{ fontSize: 'calc(12.5px * var(--folio-font-scale, 1))', color: 'var(--text-primary)' }}
+                defaultValue={entry.text}
+                aria-label="Memory note"
+                onBlur={(e) => {
+                  const text = e.target.value.trim();
+                  if (text && text !== entry.text) run(`/entries/${entry.id}`, 'PUT', { text });
+                }}
+              />
+              {linkButton('Delete', () => run(`/entries/${entry.id}`, 'DELETE'))}
+            </div>
+          ))}
+          <form
+            className="flex items-center gap-3 mt-3"
+            onSubmit={(e) => { e.preventDefault(); addEntry(); }}
+          >
+            <input
+              className="sans flex-1 rounded-lg px-3 py-2 outline-none"
+              style={{ fontSize: 'calc(12.5px * var(--folio-font-scale, 1))', color: 'var(--text-primary)', background: 'var(--surface-card)', border: '1px solid var(--border-medium)' }}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="e.g. I am new to this subject; explain terms simply"
+              maxLength={500}
+              aria-label="New memory note"
+            />
+            <SettingsButton onClick={addEntry} disabled={!draft.trim()}>Add</SettingsButton>
+          </form>
+          {data.entries.length > 0 && (
+            <div className="mt-3">{linkButton('Clear all notes', () => { if (window.confirm('Delete every note about you?')) run('/entries', 'DELETE'); })}</div>
+          )}
+        </div>
+      )}
+
+      {tab === 'notebook' && notebookId && (
+        <div data-testid="memory-notebook">
+          <div className="sans" style={{ ...small, marginBottom: 8 }}>
+            Sections you asked about or got quiz questions wrong in, most in need of review first. Mistakes are kept in Review; answer a question right, or remove it there, to clear it.
+          </div>
+          {data.sections.length === 0 && <div className="sans" style={small}>Nothing recorded yet.</div>}
+          {data.sections.map(row => (
+            <div key={row.document_id + row.section_path} className="flex items-start gap-3" style={rowStyle}>
+              <div className="flex-1 min-w-0">
+                <div className="sans" style={{ fontSize: 'calc(12.5px * var(--folio-font-scale, 1))', color: 'var(--text-primary)' }}>{row.section_path}</div>
+                <div className="sans" style={small}>
+                  {row.document}{row.document ? ' · ' : ''}
+                  <span style={{ color: row.mistakes ? 'var(--warn)' : undefined }}>{row.mistakes} uncorrected mistake{row.mistakes === 1 ? '' : 's'}</span>
+                  {' · '}asked {row.ask_count} time{row.ask_count === 1 ? '' : 's'}
+                  {/* stored in UTC */}
+                  {row.last_asked_at ? `, last ${new Date(row.last_asked_at.replace(' ', 'T') + 'Z').toLocaleDateString()}` : ''}
+                </div>
+              </div>
+              {row.ask_count > 0 && linkButton('Forget', () => run(sectionQuery(row), 'DELETE'))}
+            </div>
+          ))}
+          {data.sections.some(row => row.ask_count > 0) && (
+            <div className="mt-3">{linkButton('Clear this notebook\'s record', () => { if (window.confirm('Forget what you asked about in this notebook?')) run(sectionQuery(null), 'DELETE'); })}</div>
+          )}
+        </div>
+      )}
+    </>
+  );
+};
+
 const SettingsModal = ({
   open,
   onClose,
@@ -351,6 +471,7 @@ const SettingsModal = ({
   themes,
   onResetSourceScope,
   onConfigSaved,
+  notebookId = '',
 }) => {
   const [settings, updateSettings, resetAllSettings] = useFolioSettings();
   const llmCfg = (settings && settings._llm) || {};
@@ -954,6 +1075,17 @@ const SettingsModal = ({
               />
             </SettingsField>
           </SettingsSection>
+
+          {features && (
+            <SettingsSection label="Memory" summary={features.memory ? 'On' : 'Off'}>
+              <MemorySettings
+                open={open}
+                notebookId={notebookId}
+                enabled={features.memory}
+                onToggle={(value) => saveFeature('memory', value)}
+              />
+            </SettingsSection>
+          )}
 
           <SettingsSection label="Studio" summary={studioSummary}>
             <SettingsSubhead>Summaries</SettingsSubhead>

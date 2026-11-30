@@ -129,6 +129,7 @@ class AgentAnswerGenerator:
         source_info: dict,
         preferences: dict | None = None,
         on_token=None,
+        memory_block: str = "",
     ) -> tuple[str, list[dict]]:
         """Generate a grounded answer. ``on_token(text)`` streams deltas when
         the client supports it; the full text is still returned.
@@ -156,6 +157,7 @@ class AgentAnswerGenerator:
             f"{conv}\n"
             f"User query: {query}\n\n"
             f"{preference_instructions}"
+            f"{memory_block}"
             f"Tool results:\n{context}"
         )
 

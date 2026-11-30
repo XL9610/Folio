@@ -17,6 +17,7 @@ from .routers import (
     documents_router,
     generate_router,
     jobs_router,
+    memory_router,
     notebooks_router,
     pdf_router,
     review_items_router,
@@ -137,6 +138,7 @@ app.include_router(notebooks_router.router)
 app.include_router(review_items_router.router)
 app.include_router(figures_router.router)
 app.include_router(jobs_router.router)
+app.include_router(memory_router.router)
 
 
 @app.get("/health")

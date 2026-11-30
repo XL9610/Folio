@@ -346,6 +346,7 @@ async def test_web_search() -> TestWebSearchResponse:
 class FeaturesRequest(BaseModel):
     whole_book_summary: bool | None = None
     figure_import: bool | None = None
+    memory: bool | None = None
 
 
 # "Whole-book summaries" is one switch over both hierarchy flags: with it on,
@@ -363,6 +364,7 @@ def _features() -> dict:
     return {
         "whole_book_summary": all(getattr(app_config, attr) for _, attr in _SUMMARY_FLAGS),
         "figure_import": app_config.figure_import_enabled,
+        "memory": app_config.memory_enabled,
     }
 
 
@@ -382,4 +384,7 @@ async def save_features(request: FeaturesRequest) -> dict:
     if request.figure_import is not None:
         set_env("FIGURE_IMPORT_ENABLED", "true" if request.figure_import else "false")
         app_config.figure_import_enabled = request.figure_import
+    if request.memory is not None:
+        set_env("MEMORY_ENABLED", "true" if request.memory else "false")
+        app_config.memory_enabled = request.memory
     return _features()

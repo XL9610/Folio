@@ -11,6 +11,7 @@ from dataclasses import replace
 
 from ...core.config import config
 from ...repositories.document_repository import get_document
+from .. import memory
 from ..embedding.sentence_transformer_embedder import SentenceTransformerEmbedder
 from ..index.sqlite_vec_store import SqliteVecStore
 from ..llm import LLMConfig
@@ -39,6 +40,18 @@ from .tools import QAToolExecutor, ToolResults, finalize_merged_citations
 from .types import AskResult, CitationItem, ToolTraceItem
 
 logger = logging.getLogger(__name__)
+
+
+def _memory(call, default):
+    """Run a long-term memory step. Memory is optional help: with the switch
+    off it does nothing, and a failure in it never costs the user an answer."""
+    if not config.memory_enabled:
+        return default
+    try:
+        return call()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Memory step failed: %s", exc)
+        return default
 
 # ── Agent loop limits ──
 MAX_AGENT_ROUNDS = 3
@@ -115,6 +128,20 @@ class AgenticAskPipeline:
         tool_trace: list[ToolTraceItem] = []
         evals: list[EvidenceEval] = []
         effective_query = _build_follow_up_query(query, history, follow_up)
+
+        # ── 0. "Remember that ..." is a request to the app, not a question ──
+        # ponytail: a message that both asks to remember something and asks a
+        # question gets only the proposal; the user asks the question again.
+        proposal = _memory(lambda: memory.propose_entry(self._llm, query), "")
+        if proposal:
+            return AskResult(
+                notebook_id=notebook_id,
+                query=query,
+                answer=f"I can remember this for future answers:\n\n> {proposal}",
+                agent_status="memory_proposal",
+                used_llm=True,
+                memory_proposal=proposal,
+            )
 
         # ── 1. Plan ──
         plan = self._planner.plan(
@@ -404,6 +431,8 @@ class AgenticAskPipeline:
         # (≤10 book chunks / ≤8 web results), so returned refs never collide
         # across rounds or dangle past what was shown.
         finalize_merged_citations(all_tool_results)
+        shown = [(c.document_id, c.section_path) for c in all_tool_results.chunks[:10]]
+        memory_block = _memory(lambda: memory.prompt_block(notebook_id, shown), "")
         answer_text, citations = self._generator.generate(
             query=effective_query,
             history=history,
@@ -418,6 +447,7 @@ class AgenticAskPipeline:
             },
             preferences=preferences,
             on_token=(lambda t: on_event({"type": "token", "text": t})) if on_event else None,
+            memory_block=memory_block,
         )
         answer_text = _with_source_framing_questions(effective_query, all_tool_results, answer_text)
         answer_text = _with_unresolved_section_disclaimer(effective_query, all_tool_results, answer_text)
@@ -464,6 +494,12 @@ class AgenticAskPipeline:
                 retrieved_at=str(c.get("retrieved_at", "")),
             ))
 
+        # Long-term memory: a question counts toward the sections its answer
+        # actually cites, and those with uncorrected mistakes get a reminder.
+        places = [(c.document_id, c.section_path) for c in memory.cited(internal_answer, citems)]
+        _memory(lambda: memory.record_asked(notebook_id, places), None)
+        reminders = _memory(lambda: memory.mistakes_in(notebook_id, places), [])
+
         evidence_status = final_eval.status if final_eval else "unknown"
         agent_status = "completed"
         if evidence_status == "insufficient":
@@ -477,6 +513,7 @@ class AgenticAskPipeline:
             planner_task=plan.task,
             used_llm=True,
             citations=citems,
+            memory_reminders=reminders,
             tool_trace=tool_trace,
             internal_answer=internal_answer if debug_retrieval else "",
             retrieved_chunks=_debug_retrieved_chunks(all_tool_results) if debug_retrieval else [],

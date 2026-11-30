@@ -225,4 +225,6 @@ def _to_response(result, request: AskRequest) -> AskResponse:
             for item in result.retrieved_chunks
         ] if request.debug_retrieval else [],
         source_metadata=result.source_metadata if request.debug_retrieval else [],
+        memory_reminders=result.memory_reminders,
+        memory_proposal=result.memory_proposal,
     )

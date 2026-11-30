@@ -33,6 +33,7 @@ class ReviewItemResponse(BaseModel):
     page_end: int = -1
     is_starred: bool = False
     is_mistake: bool = False
+    is_corrected: bool = False
     last_user_answer: str = ""
     created_at: str = ""
     updated_at: str = ""
@@ -59,6 +60,7 @@ class UpsertReviewItemRequest(BaseModel):
     page_end: int = -1
     is_starred: bool = False
     is_mistake: bool = False
+    is_corrected: bool = False
     last_user_answer: str = ""
 
 
@@ -80,6 +82,7 @@ def _to_response(item: dict) -> ReviewItemResponse:
         page_end=item.get("page_end", -1),
         is_starred=bool(item.get("is_starred")),
         is_mistake=bool(item.get("is_mistake")),
+        is_corrected=bool(item.get("is_corrected")),
         last_user_answer=item.get("last_user_answer", ""),
         created_at=item.get("created_at", ""),
         updated_at=item.get("updated_at", ""),
@@ -122,6 +125,7 @@ async def upsert_review_item_endpoint(request: UpsertReviewItemRequest) -> Revie
         page_end=request.page_end,
         is_starred=request.is_starred,
         is_mistake=request.is_mistake,
+        is_corrected=request.is_corrected,
         last_user_answer=request.last_user_answer.strip(),
     )
     return _to_response(item)

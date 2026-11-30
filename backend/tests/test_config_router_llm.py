@@ -146,4 +146,4 @@ def test_whole_book_summary_switch_persists_and_applies(monkeypatch):
     written.clear()
     out = asyncio.run(config_router.save_features(config_router.FeaturesRequest(figure_import=True)))
     assert written == {"FIGURE_IMPORT_ENABLED": "true"}
-    assert out == {"whole_book_summary": True, "figure_import": True}
+    assert out == {"whole_book_summary": True, "figure_import": True, "memory": app_config.memory_enabled}
