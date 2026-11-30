@@ -119,16 +119,33 @@ def set_note(document_id: str, note: str) -> None:
     conn.commit()
 
 
-def reset(document_id: str) -> None:
+def _identity(figures) -> list[tuple[int, str, int]]:
+    """What makes a figure the same figure across imports: its page, its
+    caption, and its position among the figures sharing both."""
+    seen: dict[tuple[int, str], int] = {}
+    out = []
+    for page, caption in figures:
+        n = seen.get((page, caption), 0)
+        seen[(page, caption)] = n + 1
+        out.append((page, caption, n))
+    return out
+
+
+def reset(document_id: str) -> dict[tuple[int, str, int], str]:
     """Forget a document's figures (rows, search entries, image files) so they
-    can be imported afresh."""
+    can be imported afresh. Returns their ids by identity: an answer saved
+    earlier cites a figure by id, so the same figure must get its id back."""
     from ..index.sqlite_vec_store import SqliteVecStore
     from ..retrieval.keyword_backend import get_keyword_backend
 
     conn = get_connection()
-    ids = [r[0] for r in conn.execute("SELECT id FROM figures WHERE document_id = ?", (document_id,)).fetchall()]
-    if not ids:
-        return
+    rows = conn.execute(
+        "SELECT id, page, caption FROM figures WHERE document_id = ? ORDER BY page, rowid", (document_id,)
+    ).fetchall()
+    if not rows:
+        return {}
+    ids = [r["id"] for r in rows]
+    old_ids = dict(zip(_identity((r["page"], r["caption"]) for r in rows), ids, strict=True))
     SqliteVecStore().delete_by_document_id(document_id, chunk_strategy="figure")
     try:
         get_keyword_backend().delete_chunks(ids)
@@ -138,19 +155,25 @@ def reset(document_id: str) -> None:
     conn.execute("DELETE FROM figures WHERE document_id = ?", (document_id,))
     conn.commit()
     shutil.rmtree(_root() / document_id, ignore_errors=True)
+    return old_ids
 
 
 # -- import ----------------------------------------------------------------
 
-def extract_and_store(pdf_path: str, notebook_id: str, document_id: str) -> int:
-    """Render the PDF's figures and record them as pending. Returns the count."""
+def extract_and_store(
+    pdf_path: str, notebook_id: str, document_id: str, old_ids: dict[tuple[int, str, int], str] | None = None,
+) -> int:
+    """Render the PDF's figures and record them as pending. Returns the count.
+    `old_ids` (from reset) gives a figure imported before the id it had."""
     figures = extract_figures(pdf_path, _root() / document_id)
+    old_ids = old_ids or {}
     conn = get_connection()
     conn.executemany(
         "INSERT INTO figures (id, notebook_id, document_id, page, caption, file_path, width, height)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [(FIGURE_ID_PREFIX + uuid.uuid4().hex, notebook_id, document_id, f.page, f.caption,
-          str(f.path), f.width, f.height) for f in figures],
+        [(old_ids.get(key) or FIGURE_ID_PREFIX + uuid.uuid4().hex, notebook_id, document_id, f.page, f.caption,
+          str(f.path), f.width, f.height)
+         for f, key in zip(figures, _identity((f.page, f.caption) for f in figures), strict=True)],
     )
     conn.commit()
     return len(figures)

@@ -99,10 +99,13 @@ def test_described_figures_become_searchable_chunks(figure_pdf, monkeypatch):
 
     # importing the figures afresh forgets the old ones first
     folder = figures._root() / doc["id"]
-    figures.reset(doc["id"])
+    # ... but a saved answer cites a figure by id, so each figure gets its id back
+    old_ids = figures.reset(doc["id"])
+    assert hit["id"] in old_ids.values() and len(old_ids) == 2
     assert not figures.has_figures(doc["id"]) and not folder.exists()
     assert chunk_repository.search_chunks_fts(nb["id"], "zebra", document_ids=[doc["id"]]) == []
-    assert figures.extract_and_store(str(figure_pdf), nb["id"], doc["id"]) == 2
+    assert figures.extract_and_store(str(figure_pdf), nb["id"], doc["id"], old_ids) == 2
+    assert figures.get_figure(hit["id"])["caption"] == "Figure 2.1 Supply and demand"
 
     # deleting the document removes its figures; the files go at the next startup
     document_repository.delete_document(doc["id"])

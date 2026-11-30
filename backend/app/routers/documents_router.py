@@ -91,8 +91,8 @@ def _import_figures(source: SourceInput, tmp_path: str, document_id: str) -> Non
             return
         if figures.is_running(document_id):
             return
-        figures.reset(document_id)
-        count = figures.extract_and_store(tmp_path, source.notebook_id, document_id)
+        old_ids = figures.reset(document_id)
+        count = figures.extract_and_store(tmp_path, source.notebook_id, document_id, old_ids)
         logger.info("Extracted %d figure(s) from %s", count, source.filename)
         figures.set_note(document_id, "" if count else "scanned PDF" if looks_scanned(tmp_path) else "none found")
         figures.start_describing(document_id)
